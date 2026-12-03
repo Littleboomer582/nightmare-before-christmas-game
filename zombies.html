@@ -2198,13 +2198,17 @@ function buildGun(def, up) {
   // barrel + muzzle
   const bl = k === 'nail' || k === 'saw' ? .03 : k === 'pistol' ? .02 : k === 'cannon' ? .1 : k === 'sniper' ? .38 : k === 'shotgun' ? .3 : k === 'lmg' ? .25 : .2;
   const br = k === 'shotgun' || k === 'cannon' ? .02 : k === 'lmg' ? .017 : .013;
-  const by = k === 'pistol' || k === 'cannon' ? .018 : .006;
+  const by = k === 'pistol' || k === 'cannon' ? .018 : k === 'shotgun' ? (def.twin ? -.01 : .012) : .006;
   const brl = def.twin ? part('barrels', 0, -.03, -L * .42) : g;   // a double-barrel breaks open at this hinge
-  cyl(br, br, bl, dark, def.twin ? -.016 : 0, def.twin ? -.01 : by, -L - bl / 2, 14, brl);
+  // a shotgun's barrels run all the way from the front of the receiver (z = -.4L) to the muzzle
+  const sgFront = -L * .4, sgMuzzle = -L - bl, sgLen = sgFront - sgMuzzle, sgMid = (sgFront + sgMuzzle) / 2;
+  if (k === 'shotgun') cyl(def.twin ? .016 : .018, def.twin ? .016 : .018, sgLen, dark, def.twin ? -.016 : 0, by, sgMid, 16, brl);
+  else cyl(br, br, bl, dark, 0, by, -L - bl / 2, 14, brl);
   if (k === 'rifle' || k === 'smg' || k === 'lmg' || k === 'sniper') cyl(br * 1.6, br * 1.6, .05, dark, 0, by, -L - bl - .02, 8);
   if (k === 'cannon') add(new THREE.CylinderGeometry(.034, .034, .07, 6), dark, 0, .0, -L * .5, Math.PI / 2, part('cyl', 0, 0, -L * .5));   // cylinder
-  // pistol grip, raked back
-  add(sideProfile([[.0, 0], [.048, 0], [.028, -.13], [-.022, -.13]], .046, .006), poly, 0, -.03, .03);
+  // pistol grip, raked back (sporting shotguns have theirs carved into the stock instead)
+  const sporting = k === 'shotgun' && !def.auto;
+  if (!sporting) add(sideProfile([[.0, 0], [.048, 0], [.028, -.13], [-.022, -.13]], .046, .006), poly, 0, -.03, .03);
   add(new THREE.TorusGeometry(.022, .004, 5, 10, Math.PI), dark, 0, -.045, -.07).rotation.set(0, Math.PI / 2, Math.PI);   // trigger guard
   // magazines
   if (k === 'smg') add(sideProfile([[0, 0], [.045, 0], [.05, -.17], [.008, -.17]], .036, .004), dark, 0, -.035, -L * .45 + .03, 0, part('mag', 0, -.035, -L * .45 + .03));
@@ -2228,11 +2232,48 @@ function buildGun(def, up) {
   if (k === 'smg') add(new THREE.BoxGeometry(.012, .012, .18), dark, 0, -.01, .09);
   if (k === 'rifle' || k === 'lmg' || k === 'sniper') add(sideProfile([[0, .03], [0, -.035], [-.21, -.07], [-.25, -.07], [-.25, .03]], .044, .008), def.wood ? wood : poly, 0, 0, 0);
   if (k === 'rifle' || k === 'sniper' || k === 'lmg') add(sideProfile([[0, .012], [L * .38, .012], [L * .38, -.03], [0, -.034]], thick + .012, .006), def.wood ? wood : poly, 0, 0, -L * .58);
-  if (def.twin) { cyl(.016, .016, bl, dark, .016, -.01, -L - bl / 2, 14, brl); add(sideProfile([[0, .03], [0, -.04], [-.24, -.08], [-.27, -.075], [-.26, .02]], .046, .008), wood); add(sideProfile([[0, .0], [L * .9, .0], [L * .9, -.03], [0, -.035]], .05, .006), wood, 0, -.012, -L, 0, brl); }
-  else if (k === 'shotgun') {
-    cyl(.03, .03, .16, wood, 0, -.035, -L - .1, 12, part('pump', 0, -.035, -L - .1));                            // pump
-    cyl(.012, .012, bl * .9, dark, 0, -.028, -L - bl * .45, 8);                                                  // tube magazine
-    add(sideProfile([[0, .03], [0, -.04], [-.24, -.08], [-.27, -.075], [-.26, .02]], .046, .008), wood);          // stock
+  if (k === 'shotgun') {
+    const poly2 = def.auto ? poly : wood;   // the M1216 is all black polymer; the others wear walnut
+    if (sporting) {   // walnut stock: comb, heel and toe, and a curved wrist that drops into a grip under the hand
+      add(sideProfile([[0, .03], [-.08, .022], [-.27, .012], [-.285, -.1], [-.2, -.075], [-.115, -.045], [-.066, -.134], [-.016, -.13], [.006, -.042], [0, -.034]], .046, .008), wood);
+      add(new THREE.BoxGeometry(.05, .118, .018), poly, 0, -.043, .292).rotation.x = .06;   // recoil pad
+    } else {
+      add(sideProfile([[0, .03], [0, -.04], [-.24, -.07], [-.27, -.068], [-.26, .022]], .044, .008), poly2);
+      add(new THREE.BoxGeometry(.05, .095, .018), dark, 0, -.023, .272);
+    }
+    const top = by + (def.twin ? .016 : .018);
+    add(new THREE.CylinderGeometry(.0035, .0035, .008, 6), dark, 0, top + .003, sgMuzzle + .014, 0, brl);             // front bead on its post
+    add(new THREE.SphereGeometry(.0045, 8, 6), pbr({ color: 0xe8e0c8, roughness: .3, metalness: .6 }), 0, top + .008, sgMuzzle + .014, 0, brl);
+    if (def.twin) {
+      cyl(.016, .016, sgLen, dark, .016, by, sgMid, 16, brl);                                                          // second barrel
+      add(new THREE.BoxGeometry(.008, .005, sgLen - .02), dark, 0, by + .016, sgMid - .01, 0, brl);                   // top rib
+      add(new THREE.BoxGeometry(.01, .008, sgLen - .04), dark, 0, by - .016, sgMid - .01, 0, brl);                     // bottom rib
+      for (const z0 of [sgMuzzle + .006, sgFront - .004]) add(new THREE.BoxGeometry(.066, .036, .012), dark, 0, by, z0, 0, brl);   // muzzle band, breech block
+      add(sideProfile([[0, 0], [.21, 0], [.23, -.012], [.21, -.03], [0, -.036]], .058, .006), wood, 0, by - .012, sgFront - .02, 0, brl);   // forend
+      cyl(.008, .008, .06, dark, 0, -.03, -L * .42, 8).rotation.set(0, 0, Math.PI / 2);                                // hinge pin
+      add(new THREE.BoxGeometry(.012, .018, .02), dark, 0, .04, -.01).rotation.x = .4;                                 // top lever
+      add(new THREE.BoxGeometry(.006, .03, .008), dark, 0, -.05, -.055);                                               // second trigger
+    } else {
+      const tubeY = by - .034, tubeEnd = sgMuzzle + .06;
+      if (def.auto) for (let i = 0; i < 4; i++) {                                                                       // four-tube rotary magazine
+        const a = i * Math.PI / 2 + Math.PI / 4;
+        cyl(.011, .011, sgFront - tubeEnd, dark, Math.cos(a) * .015, tubeY - .006 + Math.sin(a) * .015, (sgFront + tubeEnd) / 2, 10);
+      } else cyl(.014, .014, sgFront - tubeEnd, dark, 0, tubeY, (sgFront + tubeEnd) / 2, 12);                            // tube magazine
+      cyl(.017, .017, .02, dark, 0, tubeY - (def.auto ? .006 : 0), tubeEnd - .01, 12);                                 // end cap
+      add(new THREE.BoxGeometry(.022, by - tubeY + .02, .018), dark, 0, (by + tubeY) / 2, tubeEnd + .03);              // barrel clamp
+      add(new THREE.BoxGeometry(.006, .006, sgLen - .02), dark, 0, by + .02, sgMid);                                   // sight rib
+      // the forend sits where the support hand grips, and slides back to rack
+      const pz = -L * .68, pump = part('pump', 0, tubeY + .004, pz);
+      cyl(.029, .029, .17, poly2, 0, tubeY + .004, pz, 16, pump);
+      for (let i = 0; i < 6; i++) cyl(.0305, .0305, .007, dark, 0, tubeY + .004, pz - .06 + i * .024, 16, pump);       // grip grooves
+      // spare shells on a side saddle
+      add(new THREE.BoxGeometry(.004, .05, .1), dark, -(thick / 2 + .003), -.004, -.1);
+      const shellM = pbr({ color: up ? 0x6a2a8a : 0xa82020, roughness: .5 }), brassM = pbr({ color: 0xc9a23a, roughness: .35, metalness: .9 });
+      for (let i = 0; i < 4; i++) {   // standing upright, brass down
+        add(new THREE.CylinderGeometry(.0095, .0095, .046, 10), shellM, -(thick / 2 + .013), -.004, -.064 - i * .024);
+        add(new THREE.CylinderGeometry(.0098, .0098, .012, 10), brassM, -(thick / 2 + .013), -.033, -.064 - i * .024);
+      }
+    }
   }
   if (k === 'sniper') {   // bolt handle on the right
     const bt = part('bolt', thick / 2 + .004, .022, -.03);
@@ -2281,10 +2322,12 @@ function buildGun(def, up) {
     for (const z0 of [-.13, -L * .86]) add(new THREE.BoxGeometry(thick + .012, .112, .034), tape, 0, 0, z0);   // duct tape
     g.userData.spin = blade;
   }
-  if (up) add(new THREE.BoxGeometry(thick + .012, .012, L * .7), new THREE.MeshBasicMaterial({ color: 0xd36bff }), 0, .02, -L / 2);
+  if (up) { const sl = k === 'shotgun' ? L * .34 : L * .7; add(new THREE.BoxGeometry(thick + .012, .012, sl), new THREE.MeshBasicMaterial({ color: 0xd36bff }), 0, .02, k === 'shotgun' ? -L * .2 : -L / 2); }
   // sights, top rail, ejection port
-  add(new THREE.BoxGeometry(.01, .024, .01), dark, 0, .052, -L + .02);
-  add(new THREE.BoxGeometry(.032, .02, .016), dark, 0, .05, -.02);
+  if (k !== 'shotgun') {   // (shotguns have a bead at the muzzle instead)
+    add(new THREE.BoxGeometry(.01, .024, .01), dark, 0, .052, -L + .02);
+    add(new THREE.BoxGeometry(.032, .02, .016), dark, 0, .05, -.02);
+  }
   if (L > .3 && k !== 'shotgun' && k !== 'sniper') for (let i = 0; i < Math.floor(L * .55 / .016); i++) add(new THREE.BoxGeometry(thick * .55, .008, .009), dark, 0, .046, -L * .12 - i * .016);
   add(new THREE.BoxGeometry(.003, .022, .045), dark, thick / 2 + .002, .015, -L * .3);
   g.userData.muzzle = new V3(0, by, -L - bl - .03);
