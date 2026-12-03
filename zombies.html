@@ -622,7 +622,9 @@ addEventListener('resize', () => {
 const Post = (() => {
   const gl2 = renderer.capabilities.isWebGL2;
   const mk = (w, h, main) => {
-    const o = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: !!main, stencilBuffer: false };
+    // the scene target asks for a stencil too: that is what gets it a 24-bit depth buffer (depth alone is 16-bit,
+    // and 16 bits makes floors flicker against the ground 2 cm under them a few metres away)
+    const o = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: !!main, stencilBuffer: !!main };
     if (main && HIGH && gl2 && THREE.WebGLMultisampleRenderTarget) { const t = new THREE.WebGLMultisampleRenderTarget(w, h, o); t.samples = 4; return t; }
     return new THREE.WebGLRenderTarget(w, h, o);
   };
@@ -738,6 +740,64 @@ function canvasTex(w, h, draw, rx = 1, ry = 1) {
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); t.anisotropy = 4;
   return t;
 }
+// World surfaces (floors, walls, planks, rock...): drawn at twice the size on Medium/High with a fine grain
+// pass at full resolution on top, and tagged so pbr() gives them real relief and roughness maps.
+const SURF_S = QUALITY === 'low' ? 1 : 2, SURF_ANISO = QUALITY === 'low' ? 4 : Math.min(8, renderer.capabilities.getMaxAnisotropy());
+function surfTex(kind, relief, w, h, draw, rx = 1, ry = 1) {
+  const s = SURF_S;
+  const t = canvasTex(w * s, h * s, (g, W, H) => {
+    g.save(); g.scale(s, s); draw(g, w, h); g.restore();
+    if (s > 1) speckle(g, W, H, W * H / 36, .05);
+  }, rx, ry);
+  t.anisotropy = SURF_ANISO;
+  t.surf = { kind, relief: relief * s };   // (r128 textures have no userData)
+  return t;
+}
+// Relief from a surface's own painting: whatever is darker than its neighbourhood (grout, plank gaps,
+// mortar, cracks, pits) sinks in, and it is rougher too; broad stains stay flat. Cached per canvas.
+const _relief = new WeakMap();
+function blurWrap(src, w, h, r) {   // separable box blur that wraps round the edges (the texture tiles)
+  const tmp = new Float32Array(w * h), out = new Float32Array(w * h), inv = 1 / (2 * r + 1);
+  for (let y = 0; y < h; y++) {
+    const o = y * w; let s = 0;
+    for (let k = -r; k <= r; k++) s += src[o + ((k + w) % w)];
+    for (let x = 0, a = r + 1, b = w - r; x < w; x++, a++, b++) { if (a >= w) a -= w; if (b >= w) b -= w; tmp[o + x] = s * inv; s += src[o + a] - src[o + b]; }
+  }
+  for (let x = 0; x < w; x++) {
+    let s = 0;
+    for (let k = -r; k <= r; k++) s += tmp[((k + h) % h) * w + x];
+    for (let y = 0, a = r + 1, b = h - r; y < h; y++, a++, b++) { if (a >= h) a -= h; if (b >= h) b -= h; out[y * w + x] = s * inv; s += tmp[a * w + x] - tmp[b * w + x]; }
+  }
+  return out;
+}
+function reliefMaps(t) {
+  const c = t.image; if (_relief.has(c)) return _relief.get(c);
+  const w = c.width, h = c.height, n = w * h, d = c.getContext('2d').getImageData(0, 0, w, h).data;
+  const L = new Float32Array(n);
+  for (let i = 0; i < n; i++) L[i] = (d[i * 4] * .3 + d[i * 4 + 1] * .59 + d[i * 4 + 2] * .11) / 255;
+  const r = Math.max(2, Math.round(w / 48)), B = blurWrap(blurWrap(L, w, h, r), w, h, r);
+  for (let i = 0; i < n; i++) { const v = L[i] - B[i]; L[i] = v < -.3 ? -.3 : v > .3 ? .3 : v; }   // L is now the height
+  const k = t.surf.relief, mk = () => { const o = document.createElement('canvas'); o.width = w; o.height = h; return o; };
+  const nc = mk(), ng = nc.getContext('2d'), ni = ng.createImageData(w, h), q = ni.data;
+  const rc = QUALITY === 'low' ? null : mk(), rg = rc && rc.getContext('2d'), ri = rg && rg.createImageData(w, h), rq = ri && ri.data;
+  // smudges: a coarse wrap-around value noise, so some patches are scuffed matte and some worn glossy
+  const G = 6, grid = Array.from({ length: G * G }, Math.random), sm = a => a * a * (3 - 2 * a);
+  const noise = (gx, gy) => { const ix = gx | 0, iy = gy | 0, fx = sm(gx - ix), fy = sm(gy - iy), x1 = (ix + 1) % G, y1 = (iy + 1) % G;
+    return (grid[iy * G + ix] * (1 - fx) + grid[iy * G + x1] * fx) * (1 - fy) + (grid[y1 * G + ix] * (1 - fx) + grid[y1 * G + x1] * fx) * fy; };
+  for (let y = 0; y < h; y++) {
+    const row = y * w, up = (y === 0 ? h - 1 : y - 1) * w, dn = (y === h - 1 ? 0 : y + 1) * w, gy = y / h * G;
+    for (let x = 0; x < w; x++) {
+      const i = row + x, xl = x === 0 ? w - 1 : x - 1, xr = x === w - 1 ? 0 : x + 1;
+      const nx = (L[row + xl] - L[row + xr]) * k, ny = (L[dn + x] - L[up + x]) * k, il = 127.5 / Math.sqrt(nx * nx + ny * ny + 1), j = i * 4;
+      q[j] = nx * il + 127.5; q[j + 1] = ny * il + 127.5; q[j + 2] = il + 127.5; q[j + 3] = 255;
+      if (rq) { let v = .86 - L[i] * 1.3 + (noise(x / w * G, gy) - .5) * .32; v = v < .4 ? .4 : v > 1 ? 1 : v; rq[j] = rq[j + 1] = rq[j + 2] = v * 255; rq[j + 3] = 255; }
+    }
+  }
+  ng.putImageData(ni, 0, 0); if (rg) rg.putImageData(ri, 0, 0);
+  const tex = cv => { const o = new THREE.CanvasTexture(cv); o.wrapS = o.wrapT = THREE.RepeatWrapping; o.anisotropy = SURF_ANISO; return o; };
+  const res = { normal: tex(nc), rough: rc ? tex(rc) : null };
+  _relief.set(c, res); return res;
+}
 function speckle(g, w, h, n, a) {
   for (let i = 0; i < n; i++) {
     const v = Math.random() * 255 | 0;
@@ -752,7 +812,7 @@ function stains(g, w, h, n, col) {
   }
 }
 const T = {
-  tile: (rx, ry) => canvasTex(256, 256, (g, w, h) => {
+  tile: (rx, ry) => surfTex('tile', 4, 256, 256, (g, w, h) => {
     g.fillStyle = '#2b2a26'; g.fillRect(0, 0, w, h);
     for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) {
       const s = 88 + Math.random() * 30 | 0, alt = (x + y) % 2 ? 0 : 18;
@@ -760,24 +820,24 @@ const T = {
     }
     speckle(g, w, h, 3500, 0.1); stains(g, w, h, 7, 'rgba(50,30,15,0.22)'); stains(g, w, h, 2, 'rgba(70,0,0,0.25)');
   }, rx, ry),
-  concrete: (rx, ry, base = '#6f6a60') => canvasTex(256, 256, (g, w, h) => {
+  concrete: (rx, ry, base = '#6f6a60') => surfTex('concrete', 2.5, 256, 256, (g, w, h) => {
     g.fillStyle = base; g.fillRect(0, 0, w, h); speckle(g, w, h, 6000, 0.12);
     stains(g, w, h, 10, 'rgba(30,25,15,0.15)');
     g.strokeStyle = 'rgba(0,0,0,0.25)'; g.lineWidth = 2;
     for (let i = 0; i < 3; i++) { g.beginPath(); let x = Math.random() * w, y = 0; g.moveTo(x, y); while (y < h) { x += rand(-10, 10); y += rand(8, 20); g.lineTo(x, y); } g.stroke(); }
     g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(0, h - 22, w, 22);   // grime band at floor
   }, rx, ry),
-  asphalt: (rx, ry) => canvasTex(256, 256, (g, w, h) => {
+  asphalt: (rx, ry) => surfTex('asphalt', 2.2, 256, 256, (g, w, h) => {
     g.fillStyle = '#26272a'; g.fillRect(0, 0, w, h); speckle(g, w, h, 9000, 0.15);
     stains(g, w, h, 8, 'rgba(0,0,0,0.25)');
     g.strokeStyle = 'rgba(0,0,0,0.5)'; g.lineWidth = 1.5;
     for (let i = 0; i < 4; i++) { g.beginPath(); let x = Math.random() * w, y = Math.random() * h; g.moveTo(x, y); for (let k = 0; k < 8; k++) { x += rand(-14, 14); y += rand(-14, 14); g.lineTo(x, y); } g.stroke(); }
   }, rx, ry),
-  dirt: (rx, ry) => canvasTex(256, 256, (g, w, h) => {
+  dirt: (rx, ry) => surfTex('dirt', 2.5, 256, 256, (g, w, h) => {
     g.fillStyle = '#1c1a15'; g.fillRect(0, 0, w, h); speckle(g, w, h, 9000, 0.12); stains(g, w, h, 12, 'rgba(40,35,20,0.4)');
   }, rx, ry),
   // one texture = 2.5 m of wall, full 4 m height: green ceramic wainscot below, stained plaster above
-  depotWall: () => canvasTex(512, 512, (g, w, h) => {
+  depotWall: () => surfTex('wall', 3, 512, 512, (g, w, h) => {
     const band = h * .7;   // v=0 is the floor; canvas y grows downward
     g.fillStyle = '#8f8a78'; g.fillRect(0, 0, w, band);
     speckle(g, w, band, 9000, .09);
@@ -802,7 +862,7 @@ const T = {
     g.fillStyle = grime; g.fillRect(0, h - 70, w, 70);
     stains(g, w, h, 3, 'rgba(70,5,5,.22)');
   }),
-  ceilingTiles: () => canvasTex(256, 256, (g, w, h) => {
+  ceilingTiles: () => surfTex('ceiling', 3, 256, 256, (g, w, h) => {
     g.fillStyle = '#2a2b2c'; g.fillRect(0, 0, w, h);
     const n = 4, s = w / n;
     for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
@@ -815,7 +875,7 @@ const T = {
     speckle(g, w, h, 5000, .14);
   }),
   sleeve: () => canvasTex(64, 64, (g, w, h) => { g.fillStyle = '#4a4d40'; g.fillRect(0, 0, w, h); speckle(g, w, h, 900, .15); for (let i = 0; i < 6; i++) { g.fillStyle = 'rgba(0,0,0,.12)'; g.fillRect(0, rand(0, h), w, 2); } }),
-  wood: () => canvasTex(128, 32, (g, w, h) => {
+  wood: () => surfTex('wood', 2, 128, 32, (g, w, h) => {
     g.fillStyle = '#6b4a2b'; g.fillRect(0, 0, w, h);
     for (let i = 0; i < 14; i++) { g.strokeStyle = `rgba(30,15,5,${rand(.15, .4)})`; g.beginPath(); g.moveTo(0, rand(0, h)); g.bezierCurveTo(40, rand(0, h), 80, rand(0, h), w, rand(0, h)); g.stroke(); }
     speckle(g, w, h, 300, 0.1);
@@ -858,6 +918,10 @@ function pbr(o = {}) {
   if (o.roughness === undefined) o.roughness = clamp(1 - sh / 110, .12, 1);
   if (o.metalness === undefined) o.metalness = 0;
   if (o.envMapIntensity === undefined) o.envMapIntensity = o.metalness > .3 ? 1 : (o.roughness < .3 ? .7 : .3);
+  if (o.map && o.map.surf && !o.normalMap) {   // a world surface: real relief instead of a bump map
+    const r = reliefMaps(o.map); o.normalMap = r.normal; if (r.rough && !o.roughnessMap) o.roughnessMap = r.rough;
+    delete o.bumpMap; delete o.bumpScale;
+  }
   return new THREE.MeshStandardMaterial(o);
 }
 const mat = (color, o = {}) => pbr(Object.assign({ color }, o));
@@ -910,7 +974,7 @@ const M = {
   hand: mat(0x1f1d1a, { shininess: 25 }),
   gunMetal: mat(0x1c1d20, { roughness: .35, metalness: .85 }),
 };
-for (const k of ['floor', 'wall', 'wallOut', 'ceiling', 'asphalt', 'dirt', 'wood']) { M[k].bumpMap = M[k].map; M[k].bumpScale = k === 'floor' ? .015 : .035; }
+
 weather(M.floor, .22, .35); weather(M.wall, .3); weather(M.wallOut, .3); weather(M.ceiling, .3);
 weather(M.asphalt, .3, .85); weather(M.dirt, .35, .5);
 
@@ -1017,13 +1081,17 @@ function addCollider(minX, maxX, minZ, maxZ, minY = 0, maxY = 4.2) {
 const WALL_H = 4, WALL_T = 0.3;
 const windows = [];
 
-function wallRun(axis, fixed, a0, a1, gaps, material) {
+// trim: { rail: height of a dado rail where the lower band of the wall texture ends, railMat, baseMat }
+function wallRun(axis, fixed, a0, a1, gaps, material, trim = null) {
   let cur = a0;
   const seg = (s, e, y0, y1) => {
     if (e - s < 0.01 || y1 - y0 < 0.01) return;
     const len = e - s, mid = (s + e) / 2, h = y1 - y0, my = (y0 + y1) / 2;
+    const slab = (hh, yy, t, m) => axis === 'x' ? box(len, hh, t, mid, yy, fixed, m, { collide: false }) : box(t, hh, len, fixed, yy, mid, m, { collide: false });
     if (axis === 'x') box(len, h, WALL_T, mid, my, fixed, material, { uvWorld: true });
     else box(WALL_T, h, len, fixed, my, mid, material, { uvWorld: true });
+    if (trim && y0 < .01) slab(.14, .07, WALL_T + .05, trim.baseMat);                                          // skirting board
+    if (trim && y0 < trim.rail - .03 && y1 > trim.rail + .03) slab(.05, trim.rail, WALL_T + .06, trim.railMat);   // dado rail
   };
   for (const g of [...gaps].sort((p, q) => p.c - q.c)) {
     const s = g.c - g.w / 2, e = g.c + g.w / 2;
@@ -1064,7 +1132,8 @@ function makeWindow(x, z, nx, nz) {
 
 function buildMap() {
   // ground
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(420, 420), M.dirt);
+  // big ground planes are cut into ~10 m squares: one giant triangle loses depth precision and shows through floors
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(420, 420, 42, 42), M.dirt);
   ground.rotation.x = -Math.PI / 2; ground.position.y = -0.02; scene.add(ground); staticMeshes.push(ground);
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(24, 16), M.floor);
   floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0, 0); scene.add(floor); staticMeshes.push(floor);
@@ -1080,10 +1149,11 @@ function buildMap() {
   box(25, 0.5, 17, 0, WALL_H + 0.5, 0, M.wallOut, { collide: false });
 
   // walls (inside face material; it's all one slab for simplicity)
-  wallRun('x', -8, -12.15, 12.15, [{ c: -6, w: 1.6, bottom: 0.9, top: 2.3 }, { c: 6, w: 1.6, bottom: 0.9, top: 2.3 }], M.wall);
-  wallRun('x', 8, -12.15, 12.15, [{ c: 0, w: 3, bottom: 0, top: 3, block: false }], M.wall);
-  wallRun('z', -12, -8, 8, [{ c: 0.5, w: 1.6, bottom: 0.9, top: 2.3 }], M.wall);
-  wallRun('z', 12, -8, 8, [{ c: -2, w: 1.6, bottom: 0.9, top: 2.3 }], M.wall);
+  const dtrim = { rail: 1.2, railMat: mat(0x2c3a33, { roughness: .35 }), baseMat: mat(0x1c2320, { roughness: .5 }) };
+  wallRun('x', -8, -12.15, 12.15, [{ c: -6, w: 1.6, bottom: 0.9, top: 2.3 }, { c: 6, w: 1.6, bottom: 0.9, top: 2.3 }], M.wall, dtrim);
+  wallRun('x', 8, -12.15, 12.15, [{ c: 0, w: 3, bottom: 0, top: 3, block: false }], M.wall, dtrim);
+  wallRun('z', -12, -8, 8, [{ c: 0.5, w: 1.6, bottom: 0.9, top: 2.3 }], M.wall, dtrim);
+  wallRun('z', 12, -8, 8, [{ c: -2, w: 1.6, bottom: 0.9, top: 2.3 }], M.wall, dtrim);
   makeWindow(-6, -8, 0, -1);
   makeWindow(6, -8, 0, -1);
   makeWindow(-12, 0.5, -1, 0);
@@ -1201,7 +1271,7 @@ function buildMap() {
   }
 
   // ---- outside the fence/windows: dead trees, a wrecked car, road ----
-  const road = new THREE.Mesh(new THREE.PlaneGeometry(360, 10), weather(mat(0xffffff, { map: T.asphalt(36, 1), roughness: .75 }), .3, .9));
+  const road = new THREE.Mesh(new THREE.PlaneGeometry(360, 10, 36, 1), weather(mat(0xffffff, { map: T.asphalt(36, 1), roughness: .75 }), .3, .9));
   road.rotation.x = -Math.PI / 2; road.position.set(0, -0.015, 34); scene.add(road); staticMeshes.push(road);
   for (let x = -170; x < 170; x += 6) box(3, .01, .15, x, .004, 34, stripe, { collide: false, shoot: false });   // centre line
   const bark = mat(0x2a2119);
@@ -1234,7 +1304,7 @@ function signTex(lines, opts) { return textTex(lines, Object.assign({ w: 512, h:
 // ---- Pine Hollow Gas & Motel (north side of the road) ----
 const gasArea = { cx: -80 };
 function buildGasStation(cx) {
-  const pad = new THREE.Mesh(new THREE.PlaneGeometry(56, 18), weather(mat(0x8a8780, { map: T.concrete(10, 4, '#55524c'), roughness: .9 }), .3, .7));
+  const pad = new THREE.Mesh(new THREE.PlaneGeometry(56, 18, 5, 2), weather(mat(0x8a8780, { map: T.concrete(10, 4, '#55524c'), roughness: .9 }), .3, .7));
   pad.rotation.x = -Math.PI / 2; pad.position.set(cx - 6, -.008, 20); scene.add(pad); staticMeshes.push(pad);
   // canopy over the pumps
   for (const [dx, dz] of [[-.5, 21.5], [9.5, 21.5], [-.5, 26.5], [9.5, 26.5]]) box(.3, 4.2, .3, cx + dx, 2.1, dz, mat(0xd8d4c8, { roughness: .6 }));
@@ -1283,7 +1353,7 @@ function buildGasStation(cx) {
 // ---- Kessler Lumber Mill (south side of the road) ----
 const millArea = { cx: 80, saws: [] };
 function buildMill(cx) {
-  const yard = new THREE.Mesh(new THREE.PlaneGeometry(44, 26), weather(mat(0x5a5040, { map: T.dirt(12, 8), roughness: 1 }), .35, .55));
+  const yard = new THREE.Mesh(new THREE.PlaneGeometry(44, 26, 4, 3), weather(mat(0x5a5040, { map: T.dirt(12, 8), roughness: 1 }), .35, .55));
   yard.rotation.x = -Math.PI / 2; yard.position.set(cx, -.01, 52); scene.add(yard); staticMeshes.push(yard);
   const timber = mat(0x6b5034, { map: T.wood(), roughness: .85 });
   const tin = mat(0x6e6a62, { roughness: .45, metalness: .7 });
@@ -1467,6 +1537,211 @@ function buildAtmosphere() {
     scene.add(p);
   }
 }
+// ---- ground detail: pebbles, leaves, weeds, litter, cans, broken glass, plaster chunks, twigs, snow clumps
+// and straw, scattered over each map by what the floor is, thickest along walls where it collects.
+// One instanced mesh per kind per map, so a few thousand bits cost a handful of draw calls. The materials
+// come in just two shader variants (plain, and textured with a cut-out), so they add little to compile.
+const Scatter = (() => {
+  const QF = QUALITY === 'low' ? .35 : QUALITY === 'medium' ? .7 : 1;
+  const flat = (w, h) => new THREE.PlaneGeometry(w, h).rotateX(-Math.PI / 2);
+  const tuftGeo = (() => {   // three crossed cards, lit from above so they never go black from behind
+    const pos = [], uv = [], idx = [];
+    for (let i = 0; i < 3; i++) {
+      const a = i * Math.PI / 3, cx = Math.cos(a) * .5, cz = Math.sin(a) * .5, b = i * 4;
+      pos.push(-cx, 0, -cz, cx, 0, cz, cx, 1, cz, -cx, 1, -cz); uv.push(0, 0, 1, 0, 1, 1, 0, 1); idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => i % 3 === 1 ? 1 : 0), 3)); g.setIndex(idx);
+    return g;
+  })();
+  const grassTex = canvasTex(64, 64, (g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    for (let i = 0; i < 26; i++) {
+      const x = rand(6, w - 6), top = rand(4, h * .6), lean = rand(-10, 10), v = 150 + rand(0, 105) | 0;
+      g.fillStyle = `rgb(${v},${v},${v})`; g.beginPath(); g.moveTo(x - 2, h); g.quadraticCurveTo(x + lean * .3, (h + top) / 2, x + lean, top); g.lineTo(x + 2, h); g.fill();
+    }
+    const fade = g.createLinearGradient(0, h * .5, 0, h); fade.addColorStop(0, 'rgba(0,0,0,0)'); fade.addColorStop(1, 'rgba(0,0,0,.45)');
+    g.globalCompositeOperation = 'source-atop'; g.fillStyle = fade; g.fillRect(0, 0, w, h);
+  });
+  const leafTex = canvasTex(64, 64, (g, w, h) => {
+    g.clearRect(0, 0, w, h); g.fillStyle = '#fff';
+    g.beginPath(); g.moveTo(32, 4); g.bezierCurveTo(58, 18, 52, 46, 32, 60); g.bezierCurveTo(12, 46, 6, 18, 32, 4); g.fill();
+    g.globalCompositeOperation = 'source-atop'; g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 2; g.beginPath(); g.moveTo(32, 6); g.lineTo(32, 60);
+    for (let y = 16; y < 54; y += 9) { g.moveTo(32, y + 6); g.lineTo(20, y); g.moveTo(32, y + 6); g.lineTo(44, y); } g.stroke();
+    speckle(g, w, h, 300, .2);
+  });
+  const paperTex = canvasTex(64, 64, (g, w, h) => {
+    g.fillStyle = '#f2f0ea'; g.fillRect(0, 0, w, h);
+    g.fillStyle = 'rgba(40,40,40,.55)'; for (let y = 8; y < h - 6; y += 5) g.fillRect(6, y, rand(30, 52), 2);   // print
+    g.fillStyle = 'rgba(0,0,0,.12)'; g.fillRect(w / 2, 0, 1, h); stains(g, w, h, 2, 'rgba(120,90,40,.25)');
+    const e = g.createRadialGradient(32, 32, 20, 32, 32, 46); e.addColorStop(0, 'rgba(0,0,0,0)'); e.addColorStop(1, 'rgba(60,50,30,.35)'); g.fillStyle = e; g.fillRect(0, 0, w, h);
+  });
+  const canTex = canvasTex(32, 32, (g, w, h) => { g.fillStyle = '#9a9a9a'; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; g.fillRect(0, 5, w, h - 10); g.fillStyle = 'rgba(255,255,255,.8)'; g.fillRect(0, 13, w, 4); });
+  const KINDS = {
+    pebble: { geo: new THREE.DodecahedronGeometry(1, 0), mat: pbr({ roughness: .92 }), cap: 2200, cols: [0x5a5650, 0x6b665e, 0x4a4640, 0x7a7468, 0x3e3c38],
+      put: (o, s) => { const r = rand(.022, .085); o.scale.set(r * rand(.8, 1.3), r * rand(.45, .75), r * rand(.8, 1.3)); o.position.y += r * .25; o.rotation.set(rand(-.3, .3), rand(0, 6.3), rand(-.3, .3)); } },
+    chunk: { geo: new THREE.BoxGeometry(1, 1, 1), mat: pbr({ roughness: .95 }), cap: 1300, cols: [0x8a857a, 0x9a958a, 0x6a665e, 0xb0aaa0, 0x7a6a58],
+      put: (o) => { const r = rand(.025, .11); o.scale.set(r * rand(.6, 1.4), r * rand(.3, .8), r * rand(.6, 1.4)); o.position.y += r * .2; o.rotation.set(rand(-.5, .5), rand(0, 6.3), rand(-.5, .5)); } },
+    leaf: { geo: flat(1, 1), mat: pbr({ map: leafTex, alphaTest: .5, side: THREE.DoubleSide, roughness: .8 }), cap: 2200, cols: [0x6b4a22, 0x7a3a18, 0x8a6a2a, 0x4a3a1a, 0x5a5a22, 0x9a5a1a],
+      put: (o) => { const r = rand(.06, .12); o.scale.set(r, 1, r * rand(.8, 1.1)); o.position.y += .004 + Math.random() * .01; o.rotation.set(rand(-.25, .25), rand(0, 6.3), rand(-.25, .25)); } },
+    tuft: { geo: tuftGeo, mat: pbr({ map: grassTex, alphaTest: .5, side: THREE.DoubleSide, roughness: .85 }), cap: 2600, cols: [0x4a5a2a, 0x5a6a32, 0x6a6a3a, 0x7a6e42, 0x3a4a22, 0x8a7a4a],
+      put: (o) => { const r = rand(.18, .45); o.scale.set(r * rand(.7, 1.2), r, r * rand(.7, 1.2)); o.rotation.set(rand(-.08, .08), rand(0, 6.3), rand(-.08, .08)); } },
+    paper: { geo: flat(1, 1), mat: pbr({ map: paperTex, alphaTest: .5, side: THREE.DoubleSide, roughness: .9 }), cap: 900, cols: [0xd8d2c0, 0xc8c0a8, 0xe0dcd0, 0xb8b4a8, 0xd0c8a0, 0x9a9a92],
+      put: (o) => { o.scale.set(rand(.1, .24), 1, rand(.14, .3)); o.position.y += .003 + Math.random() * .006; o.rotation.set(rand(-.06, .06), rand(0, 6.3), rand(-.06, .06)); } },
+    can: { geo: new THREE.CylinderGeometry(.033, .033, .12, 10), mat: pbr({ map: canTex, alphaTest: .5, side: THREE.DoubleSide, roughness: .35, metalness: .7 }), cap: 260, cols: [0xa82020, 0x2050a0, 0x2a8a3a, 0xb0b4b8, 0xd8a020],
+      put: (o) => { o.position.y += .033; o.rotation.set(0, rand(0, 6.3), Math.PI / 2); if (Math.random() < .2) { o.rotation.z = 0; o.position.y += .027; o.scale.y = rand(.4, .7); } } },
+    glass: { geo: new THREE.CircleGeometry(1, 3).rotateX(-Math.PI / 2), mat: pbr({ roughness: .06, envMapIntensity: 1.6 }), cap: 500, cols: [0x3a5a4a, 0x5a3a1e, 0x8a98a2],
+      put: (o) => { const r = rand(.015, .05); o.scale.set(r, 1, r * rand(.5, 1.5)); o.position.y += .003; o.rotation.set(rand(-.1, .1), rand(0, 6.3), rand(-.1, .1)); } },
+    twig: { geo: new THREE.CylinderGeometry(.5, 1, 1, 5), mat: pbr({ roughness: .95 }), cap: 600, cols: [0x3a2a1a, 0x4a3622, 0x2e241a, 0x55402a],
+      put: (o) => { const r = rand(.006, .013); o.scale.set(r, rand(.14, .45), r); o.position.y += r; o.rotation.set(rand(-.15, .15), rand(0, 6.3), Math.PI / 2 + rand(-.1, .1), 'YXZ'); } },
+    snow: { geo: new THREE.SphereGeometry(1, 8, 6), mat: pbr({ roughness: .8 }), cap: 900, cols: [0xdfe5ec, 0xd0d8e2, 0xe8ecf0, 0xc4ccd6],
+      put: (o) => { const r = rand(.1, .38); o.scale.set(r, r * rand(.2, .38), r * rand(.6, 1)); o.rotation.set(0, rand(0, 6.3), 0); } },
+    straw: { geo: new THREE.BoxGeometry(1, 1, 1), mat: pbr({ roughness: .9 }), cap: 1600, cols: [0xb08a42, 0xc09a52, 0x9a7a3a, 0xd0b060, 0x8a6a32],
+      put: (o) => { o.scale.set(rand(.1, .26), .004, .006); o.position.y += .004 + Math.random() * .01; o.rotation.set(0, rand(0, 6.3), rand(-.1, .1)); } },
+  };
+  // what lies on each kind of floor: [density per m², {kind: weight}]
+  const PALETTE = {
+    dirt: [.6, { tuft: 1, pebble: .8, leaf: .8, twig: .3, paper: .04 }],
+    asphalt: [.38, { pebble: .6, leaf: .55, paper: .35, can: .12, glass: .25, chunk: .15 }],
+    concrete: [.34, { chunk: .5, paper: .4, pebble: .3, leaf: .3, can: .1, glass: .2 }],
+    tile: [.45, { paper: .6, chunk: .55, glass: .3, can: .08 }],
+    vinyl: [.34, { paper: .55, can: .25, chunk: .12, glass: .15 }],
+    planks: [.4, { paper: .3, chunk: .2, leaf: .25, can: .1, twig: .15 }],
+    snow: [.36, { snow: .9, pebble: .45, twig: .5 }],
+    straw: [.9, { straw: 1 }],
+  };
+  const _o = new THREE.Object3D(), _c = new THREE.Color();
+  // x0..x1, z0..z1: the map's footprint. Run after the map is built, before static batching.
+  function run(x0, x1, z0, z1) {
+    // floors (tops within a few cm of y = 0) and occupied footprints, binned into 4 m cells
+    const CELL = 4, floors = new Map(), solids = new Map(), key = (i, j) => i * 100003 + j;
+    const bin = (map, b, item) => { for (let i = Math.floor(b.minX / CELL); i <= Math.floor(b.maxX / CELL); i++) for (let j = Math.floor(b.minZ / CELL); j <= Math.floor(b.maxZ / CELL); j++) { const k = key(i, j); if (!map.has(k)) map.set(k, []); map.get(k).push(item); } };
+    const bb = new THREE.Box3();
+    for (const m of staticMeshes) {
+      const surf = m.material && m.material.map && m.material.map.surf; if (!surf || !PALETTE[surf.kind]) continue;
+      bb.setFromObject(m); if (bb.max.y < -.07 || bb.max.y > .07 || bb.max.x < x0 || bb.min.x > x1 || bb.max.z < z0 || bb.min.z > z1) continue;
+      bin(floors, { minX: bb.min.x, maxX: bb.max.x, minZ: bb.min.z, maxZ: bb.max.z }, { top: bb.max.y, kind: surf.kind, minX: bb.min.x, maxX: bb.max.x, minZ: bb.min.z, maxZ: bb.max.z });
+    }
+    for (const c of colliders) if (!c.off && c.minY < .5 && c.maxY > .03 && c.maxX > x0 && c.minX < x1 && c.maxZ > z0 && c.minZ < z1) bin(solids, { minX: c.minX - 1.5, maxX: c.maxX + 1.5, minZ: c.minZ - 1.5, maxZ: c.maxZ + 1.5 }, c);
+    const lists = {};
+    for (const k in KINDS) lists[k] = [];
+    const n = Math.round((x1 - x0) * (z1 - z0) * .9 * QF);
+    for (let t = 0; t < n; t++) {
+      const x = rand(x0, x1), z = rand(z0, z1), ck = key(Math.floor(x / CELL), Math.floor(z / CELL));
+      let fl = null;
+      for (const f of floors.get(ck) || []) if (x > f.minX && x < f.maxX && z > f.minZ && z < f.maxZ && (!fl || f.top > fl.top)) fl = f;
+      if (!fl) continue;
+      let dWall = 9, blocked = false;
+      for (const c of solids.get(ck) || []) {
+        const dx = Math.max(c.minX - x, 0, x - c.maxX), dz = Math.max(c.minZ - z, 0, z - c.maxZ), d = Math.hypot(dx, dz);
+        if (d < .1) { blocked = true; break; }
+        if (d < dWall) dWall = d;
+      }
+      if (blocked) continue;
+      const [dens, mix] = PALETTE[fl.kind];
+      if (Math.random() > dens / .9 * (.3 + .7 * Math.exp(-dWall / 1.1))) continue;
+      let r = Math.random() * Object.values(mix).reduce((a, b) => a + b, 0), kind = null;
+      for (const k in mix) { r -= mix[k]; if (r <= 0) { kind = k; break; } }
+      if (!kind || lists[kind].length >= KINDS[kind].cap * QF) continue;
+      lists[kind].push([x, fl.top, z]);
+    }
+    for (const k in lists) {
+      const L = lists[k]; if (!L.length) continue;
+      const K = KINDS[k], geo = K.geo.clone(), im = new THREE.InstancedMesh(geo, K.mat, L.length);
+      let cx = 0, cz = 0; for (const [x, , z] of L) { cx += x; cz += z; } cx /= L.length; cz /= L.length;
+      let rad = 0;
+      L.forEach(([x, y, z], i) => {
+        _o.position.set(x, y, z); _o.rotation.set(0, 0, 0); _o.scale.set(1, 1, 1); K.put(_o); _o.updateMatrix(); im.setMatrixAt(i, _o.matrix);
+        _c.setHex(K.cols[Math.random() * K.cols.length | 0]).multiplyScalar(rand(.82, 1.12)); im.setColorAt(i, _c);
+        rad = Math.max(rad, Math.hypot(x - cx, z - cz));
+      });
+      geo.boundingSphere = new THREE.Sphere(new V3(cx, 0, cz), rad + 1);   // cull the whole map's worth at once
+      im.receiveShadow = true; im.castShadow = false; im.userData.dynamic = true; im.userData.scatter = k;
+      scene.add(im);
+    }
+    return Object.fromEntries(Object.entries(lists).map(([k, v]) => [k, v.length]));
+  }
+  return { run, KINDS };
+})();
+// The depot's fittings: pipes and a duct under the ceiling, an exit sign over the barricaded door, a stopped
+// clock, a fuse box with its conduit, an extinguisher and flyers taped to the walls.
+function depotDetail() {
+  const pipeM = mat(0x5a5f62, { roughness: .45, metalness: .7 }), rustM = mat(0x5e3a26, { roughness: .8, metalness: .35 });
+  const ductM = mat(0x8a9096, { map: MT_DUCT(), roughness: .5, metalness: .6 });
+  const cyl = (r, len, m, x, y, z, axis) => {
+    const c = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 10), m); c.position.set(x, y, z);
+    if (axis === 'x') c.rotation.z = Math.PI / 2; else if (axis === 'z') c.rotation.x = Math.PI / 2;
+    scene.add(c); staticMeshes.push(c); return c;
+  };
+  // two pipes along the north wall, on brackets, with flanged joints
+  for (const [y, r, m] of [[3.56, .05, pipeM], [3.74, .034, rustM]]) {
+    cyl(r, 23.6, m, 0, y, -7.68, 'x');
+    for (let x = -10; x <= 10; x += 4) cyl(r * 1.45, .05, m, x, y, -7.68, 'x');
+  }
+  for (let x = -11; x <= 11; x += 2.2) box(.04, .3, .22, x, 3.66, -7.74, M.darkMetal, { collide: false });
+  // a rectangular duct down the middle of the room, seams every 1.2 m, two vent grilles
+  box(23.6, .36, .56, 0, 3.7, -.5, ductM, { collide: false });
+  for (let x = -11.4; x <= 11.4; x += 1.2) box(.03, .4, .6, x, 3.7, -.5, ductM, { collide: false });
+  for (const x of [-4.2, 4.2]) {
+    box(.7, .02, .4, x, 3.51, -.5, M.darkMetal, { collide: false, shoot: false });
+    for (let i = 0; i < 7; i++) box(.66, .03, .012, x, 3.49, -.66 + i * .053, pipeM, { collide: false, shoot: false });
+  }
+  for (const x of [-9, 0, 9]) box(.03, .3, .03, x, 3.97, -.5, M.darkMetal, { collide: false, shoot: false });   // hangers
+  // exit sign over the barricaded door
+  box(.72, .26, .1, 0, 3.46, 7.8, M.darkMetal, { collide: false });
+  const exitM = new THREE.MeshBasicMaterial({ map: textTex(['EXIT'], { w: 256, h: 96, bg: '#2a0606', color: '#ff4a32', size: 70, font: 'Arial Black', glow: '#ff2a12' }) });
+  const ex = new THREE.Mesh(new THREE.PlaneGeometry(.66, .22), exitM); ex.position.set(0, 3.46, 7.745); ex.rotation.y = Math.PI; scene.add(ex);
+  anchor(0, 3.3, 7.4, 0xff3020, .25, 3);
+  // a stopped clock on the west wall
+  const face = new THREE.Mesh(new THREE.CircleGeometry(.21, 24), mat(0xffffff, { map: canvasTex(128, 128, (g, w) => {
+    g.fillStyle = '#e8e2d0'; g.fillRect(0, 0, w, w); g.strokeStyle = '#1a1a1a';
+    for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283, r0 = i % 3 ? 52 : 46; g.lineWidth = i % 3 ? 2 : 4; g.beginPath(); g.moveTo(64 + Math.cos(a) * r0, 64 + Math.sin(a) * r0); g.lineTo(64 + Math.cos(a) * 60, 64 + Math.sin(a) * 60); g.stroke(); }
+    stains(g, w, w, 3, 'rgba(120,90,40,.2)');
+    g.lineWidth = 5; g.beginPath(); g.moveTo(64, 64); g.lineTo(64 + 26, 64 - 22); g.stroke();   // ten past two, forever
+    g.lineWidth = 3; g.beginPath(); g.moveTo(64, 64); g.lineTo(64 + 50, 64 + 8); g.stroke();
+  }), roughness: .3 }));
+  face.position.set(-11.83, 3.05, -2); face.rotation.y = Math.PI / 2; scene.add(face);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(.215, .025, 6, 24), M.darkMetal); rim.position.copy(face.position); rim.rotation.y = Math.PI / 2; scene.add(rim);
+  // fuse box on the south wall, its conduit running up into the ceiling
+  box(.5, .7, .14, 4.4, 2, 7.78, mat(0x4a5048, { roughness: .6, metalness: .4 }), { collide: false });
+  box(.46, .66, .02, 4.4, 2, 7.7, mat(0x56604f, { roughness: .5, metalness: .4 }), { collide: false });
+  box(.06, .12, .03, 4.6, 2, 7.68, M.darkMetal, { collide: false, shoot: false });
+  cyl(.02, 1.65, pipeM, 4.3, 3.18, 7.78); cyl(.02, 1.65, pipeM, 4.5, 3.18, 7.78);
+  // extinguisher on the east wall
+  const ext = new THREE.Group(); ext.position.set(11.72, 0, -4.6); ext.userData.staticGroup = true; scene.add(ext);
+  const red = mat(0xa01812, { roughness: .35, metalness: .2 });
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(.085, .085, .5, 14), red); body.position.y = .62; ext.add(body);
+  const top = new THREE.Mesh(new THREE.SphereGeometry(.085, 14, 8, 0, 6.3, 0, 1.6), red); top.position.y = .87; ext.add(top);
+  const valve = new THREE.Mesh(new THREE.CylinderGeometry(.02, .025, .08, 8), pipeM); valve.position.y = .97; ext.add(valve);
+  const hose = new THREE.Mesh(new THREE.TorusGeometry(.09, .012, 6, 12, 3.4), mat(0x151515)); hose.position.set(-.06, .78, 0); hose.rotation.y = Math.PI / 2; ext.add(hose);
+  const brk = new THREE.Mesh(new THREE.BoxGeometry(.04, .3, .14), M.darkMetal); brk.position.set(.07, .7, 0); ext.add(brk);
+  // flyers taped up near the doors and benches
+  const flyer = (lines, tone) => canvasTex(128, 170, (g, w, h) => {
+    g.fillStyle = tone; g.fillRect(0, 0, w, h); speckle(g, w, h, 600, .08);
+    g.fillStyle = '#1a1a1a'; g.textAlign = 'center'; g.font = 'bold 19px Arial'; g.fillText(lines[0], w / 2, 26, w - 12);
+    g.font = '11px Arial'; lines.slice(1).forEach((l, i) => g.fillText(l, w / 2, 118 + i * 14, w - 12));
+    g.fillStyle = 'rgba(30,30,30,.55)'; g.fillRect(24, 36, 80, 66);   // photo
+    g.fillStyle = 'rgba(200,190,170,.35)'; g.beginPath(); g.arc(64, 62, 16, 0, 7); g.fill(); g.fillRect(44, 80, 40, 22);
+    stains(g, w, h, 3, 'rgba(110,80,40,.22)'); g.fillStyle = 'rgba(230,225,200,.7)'; g.fillRect(52, 0, 24, 8);   // tape
+  });
+  const flyers = [
+    [['MISSING', 'Last seen boarding', 'Bus 31 at 6:40 PM', 'Call 555-0142'], '#ece6d6'],
+    [['HAVE YOU SEEN', 'Grey jacket, cap', 'Answers to Walt', 'Reward'], '#e8e0b0'],
+    [['SERVICE', 'Route 9 suspended', 'until further notice', 'Do not wait here'], '#dfe6e8'],
+    [['LOST DOG', 'Brown, friendly', 'Ran off Tuesday', 'Pine Hollow area'], '#f0e2d2'],
+  ].map(([l, t]) => mat(0xffffff, { map: flyer(l, t), roughness: .85 }));
+  for (const [x, y, z, ry, k] of [[-4.3, 1.75, -7.83, 0, 0], [-3.95, 1.6, -7.83, 0, 1], [2.6, 1.9, 7.83, Math.PI, 2], [2.95, 1.7, 7.83, Math.PI, 3], [11.83, 1.8, 3.6, -Math.PI / 2, 1], [-11.83, 1.65, -1.2, Math.PI / 2, 3]]) {
+    const f = new THREE.Mesh(new THREE.PlaneGeometry(.26, .345), flyers[k]); f.position.set(x, y, z); f.rotation.set(0, ry, rand(-.12, .12)); scene.add(f);
+  }
+}
+function MT_DUCT() {   // galvanised sheet: spangle and a seam
+  return surfTex('metal', 2, 128, 128, (g, w, h) => {
+    g.fillStyle = '#b8bcc0'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 160; i++) { const v = 150 + rand(-30, 40) | 0; g.fillStyle = `rgba(${v},${v + 2},${v + 4},.5)`; g.beginPath(); g.moveTo(rand(0, w), rand(0, h)); for (let k = 0; k < 5; k++) g.lineTo(rand(0, w), rand(0, h)); g.fill(); }
+    g.fillStyle = 'rgba(60,60,60,.5)'; g.fillRect(0, h / 2 - 1, w, 2); stains(g, w, h, 5, 'rgba(90,70,40,.25)');
+  }, 6, 1);
+}
 const muzzleLight = new THREE.PointLight(0xffb050, 0, 8, 2); muzzleLight.position.set(0.2, -0.1, -0.8); camera.add(muzzleLight);
 
 // Reflections: a tiny procedural "night yard" captured into a prefiltered environment map.
@@ -1481,7 +1756,19 @@ const envTex = (() => {
   slab(30, 12, 1, 0, 3, 18, 0x1a2029);
   const pm = new THREE.PMREMGenerator(renderer); const t = pm.fromScene(es, .03).texture; pm.dispose(); return t;
 })();
-scene.environment = envTex; gunScene.environment = envTex;
+scene.environment = envTex;
+// The view-model gets its own reflections: a dim studio (a soft key overhead, a warm strip to the right,
+// a cold rim behind) so gun metal reads as shaped, worn steel instead of a black cut-out.
+gunScene.environment = (() => {
+  const es = new THREE.Scene(); es.background = new THREE.Color(0x0a0c10);
+  const slab = (w, h, d, x, y, z, c) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial({ color: c })); m.position.set(x, y, z); es.add(m); };
+  slab(40, 1, 40, 0, -5, 0, 0x14110e);
+  slab(7, .4, 4, 0, 6, -2, 0x6e7686);        // soft key overhead
+  slab(.5, 5, 6, 7, 2, -1, 0x74502e);        // warm strip, right
+  slab(.5, 4, 5, -7, 1.5, 3, 0x3a4c6a);      // cold rim, left and behind
+  slab(12, 3, .5, 0, 1, -9, 0x232a36);       // the room ahead
+  const pm = new THREE.PMREMGenerator(renderer); const t = pm.fromScene(es, .02).texture; pm.dispose(); return t;
+})();
 
 // Night sky dome: fog-coloured horizon, near-black zenith, slow fbm clouds, a haloed moon.
 const sky = new THREE.Mesh(new THREE.SphereGeometry(95, 32, 16), new THREE.ShaderMaterial({
@@ -1786,6 +2073,55 @@ function sideProfile(pts, thick, bevel = .004) {
   geo.translate(0, 0, -depth / 2); geo.rotateY(Math.PI / 2);
   return geo;
 }
+// Gun surfaces: worn metal (brushed grain, scratches, edges rubbed glossy, a few dings) and stippled
+// polymer. Box-mapped in gun space, so every part carries the same 10 cm tile whatever its shape.
+const GunSkin = (() => {
+  let sets = null;
+  const line = (g, x, y, len, a, wid, col) => { g.strokeStyle = col; g.lineWidth = wid; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len); g.stroke(); };
+  const make = () => ({
+    metal: zTexSet(256, 256, (g, w, h, H, R) => {
+      g.fillStyle = '#dcdcdc'; g.fillRect(0, 0, w, h); speckle(g, w, h, 2500, .06); stains(g, w, h, 6, 'rgba(70,60,45,.12)');
+      R.fillStyle = '#787878'; R.fillRect(0, 0, w, h);
+      for (let i = 0; i < 220; i++) { const v = 100 + rand(-22, 22) | 0, y = rand(0, h); line(R, 0, y, w, rand(-.01, .01), rand(.5, 1.5), `rgb(${v},${v},${v})`); }   // brushed grain
+      for (let i = 0; i < 7; i++) { const x = rand(0, w), y = rand(0, h), r = rand(18, 50), gr = R.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(40,40,40,.55)'); gr.addColorStop(1, 'rgba(40,40,40,0)'); R.fillStyle = gr; R.fillRect(x - r, y - r, r * 2, r * 2); }   // handled smooth
+      for (let i = 0; i < 70; i++) {   // scratches: a groove, shinier than the finish round it
+        const x = rand(0, w), y = rand(0, h), a = rand(0, 6.28), len = rand(4, 26);
+        line(H, x, y, len, a, rand(.6, 1.4), 'rgba(70,70,70,.8)'); line(R, x, y, len, a, 1, 'rgba(45,45,45,.9)'); line(g, x, y, len, a, 1, 'rgba(255,255,255,.35)');
+      }
+      for (let i = 0; i < 14; i++) { const x = rand(0, w), y = rand(0, h), r = rand(1.5, 4); H.fillStyle = 'rgba(60,60,60,.7)'; H.beginPath(); H.arc(x, y, r, 0, 7); H.fill(); }   // dings
+      speckle(H, w, h, 2500, .12);
+    }, { normal: 2.4 }),
+    poly: zTexSet(256, 256, (g, w, h, H, R) => {
+      g.fillStyle = '#e4e4e4'; g.fillRect(0, 0, w, h); speckle(g, w, h, 3000, .06); stains(g, w, h, 5, 'rgba(90,80,70,.1)');
+      R.fillStyle = '#c2c2c2'; R.fillRect(0, 0, w, h); speckle(R, w, h, 3000, .15);
+      for (let i = 0; i < 2600; i++) { const v = 150 + rand(0, 60) | 0; H.fillStyle = `rgb(${v},${v},${v})`; H.beginPath(); H.arc(rand(0, w), rand(0, h), rand(1, 2.2), 0, 7); H.fill(); }   // stipple
+      for (let i = 0; i < 30; i++) { const x = rand(0, w), y = rand(0, h), a = rand(0, 6.28), len = rand(4, 16); line(H, x, y, len, a, 1, 'rgba(80,80,80,.7)'); line(R, x, y, len, a, 1, 'rgba(150,150,150,.8)'); }
+    }, { normal: 3 }),
+  });
+  const get = () => sets || (sets = make());
+  return {
+    // dress a material in one of the sets (the material keeps its own colour; roughness comes from the map)
+    dress(m, kind, rough) { const t = get()[kind]; m.map = t.map; m.normalMap = t.normalMap; m.roughnessMap = t.roughnessMap; m.roughness = rough; m.needsUpdate = true; return m; },
+    dark: null,
+  };
+})();
+function gunUV(root, perM = 10) {   // box-map every part of a gun in the gun's own space
+  root.updateMatrixWorld(true);
+  const inv = root.matrixWorld.clone().invert(), m4 = new THREE.Matrix4(), nm = new THREE.Matrix3(), p = new V3(), n = new V3();
+  root.traverse(o => {
+    if (!o.isMesh || o.geometry === SAW_GEO || !o.geometry.attributes.uv || !o.geometry.attributes.normal) return;
+    m4.multiplyMatrices(inv, o.matrixWorld); nm.getNormalMatrix(m4);
+    const P = o.geometry.attributes.position, N = o.geometry.attributes.normal, U = o.geometry.attributes.uv;
+    for (let i = 0; i < P.count; i++) {
+      p.fromBufferAttribute(P, i).applyMatrix4(m4); n.fromBufferAttribute(N, i).applyMatrix3(nm);
+      const ax = Math.abs(n.x), ay = Math.abs(n.y), az = Math.abs(n.z);
+      if (ax >= ay && ax >= az) U.setXY(i, p.z * perM, p.y * perM);
+      else if (ay >= az) U.setXY(i, p.x * perM, p.z * perM);
+      else U.setXY(i, p.x * perM, p.y * perM);
+    }
+    U.needsUpdate = true;
+  });
+}
 // Gale Cannon: a scrap-built turbine with an open fan housing, twin grips and a heat gauge.
 function buildGale() {
   const g = new THREE.Group(), steel = M.gunMetal;
@@ -1817,9 +2153,11 @@ function buildGun(def, up) {
     : def.kind === 'ray'
     ? pbr({ color: up ? 0x8a7ad8 : 0xb8733f, roughness: .28, metalness: .92 })
     : pbr({ color: up ? 0x4a1f7a : def.color, emissive: up ? 0x220733 : 0x000000, roughness: .42, metalness: .65 });
-  const poly = pbr({ color: up ? 0x2a1240 : 0x17181a, roughness: .7, metalness: .05 });
-  const dark = M.gunMetal;
-  const wood = pbr({ color: up ? 0x6a2a8a : 0x5c3a1e, roughness: .6, map: T.wood() });
+  const poly = GunSkin.dress(pbr({ color: up ? 0x2a1240 : 0x17181a, metalness: .05 }), 'poly', 1);
+  const dark = GunSkin.dark || (GunSkin.dark = GunSkin.dress(pbr({ color: 0x1c1d20, metalness: .85 }), 'metal', 1));
+  if (def.kind === 'nail') GunSkin.dress(body, 'poly', .75); else GunSkin.dress(body, 'metal', def.kind === 'ray' ? .8 : 1.15);
+  if (def.kind === 'ray') body.envMapIntensity = .55;
+  const wood = pbr({ color: up ? 0x6a2a8a : 0x5c3a1e, roughness: .6, map: T.wood() }); wood.map.repeat.set(.3, 1);
   const glowCol = up ? (def.kind === 'ray' ? 0x9f7bff : 0xd36bff) : (def.kind === 'arc' ? 0x6bdcff : def.kind === 'ray' ? 0xff7a2a : 0x7dff5a);
   const glow = new THREE.MeshBasicMaterial({ color: glowCol });
   const add = (geo, m, x = 0, y = 0, z = 0, rx = 0, parent = g) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); if (parent !== g) o.position.sub(parent.position); o.rotation.x = rx; parent.add(o); return o; };
@@ -1849,6 +2187,13 @@ function buildGun(def, up) {
   if (k === 'pistol' || k === 'cannon') {
     add(sideProfile([[-.04, -.012], [L * .85, -.012], [L * .85, -.035], [-.03, -.035]], thick - .006, .003), poly);   // frame
     for (let i = 0; i < 6; i++) add(new THREE.BoxGeometry(thick + .002, .028, .004), dark, 0, .024, .03 - i * .009); // slide serrations
+    if (k === 'pistol') {
+      const grips = pbr({ color: up ? 0x5a2a7a : 0x6a3c1c, roughness: .55, map: T.wood() }); grips.map.repeat.set(.3, 1);
+      for (const sx of [-1, 1]) add(sideProfile([[.004, -.008], [.04, -.008], [.024, -.112], [-.014, -.112]], .006, .002), grips, sx * .025, -.03, .03);   // wooden grip panels
+      add(new THREE.BoxGeometry(.012, .022, .014), dark, 0, .045, .068).rotation.x = -.5;                                    // hammer
+      add(new THREE.BoxGeometry(.034, .008, .03), poly, 0, .012, .06);                                                        // beavertail
+      add(new THREE.BoxGeometry(.004, .008, .028), dark, -(thick / 2 + .002), -.004, -.04);                                   // slide stop
+    }
   }
   // barrel + muzzle
   const bl = k === 'nail' || k === 'saw' ? .03 : k === 'pistol' ? .02 : k === 'cannon' ? .1 : k === 'sniper' ? .38 : k === 'shotgun' ? .3 : k === 'lmg' ? .25 : .2;
@@ -1944,6 +2289,7 @@ function buildGun(def, up) {
   add(new THREE.BoxGeometry(.003, .022, .045), dark, thick / 2 + .002, .015, -L * .3);
   g.userData.muzzle = new V3(0, by, -L - bl - .03);
   g.userData.parts = parts; g.userData.style = reloadStyle(def);
+  gunUV(g);
   return g;
 }
 function reloadStyle(def) {
@@ -5789,7 +6135,7 @@ function touchAimAssist(dt) {
    far beyond the fog from Route 9, the first time it is played.
    ===================================================================== */
 const MT = {
-  planks: (rx, ry) => canvasTex(256, 256, (g, w, h) => {
+  planks: (rx, ry) => surfTex('planks', 4, 256, 256, (g, w, h) => {
     for (let y = 0; y < h; y += 32) {
       const v = 70 + rand(-14, 14) | 0; g.fillStyle = `rgb(${v + 22},${v + 10},${v - 6})`; g.fillRect(0, y, w, 29);
       for (let i = 0; i < 6; i++) { g.strokeStyle = `rgba(30,18,8,${rand(.15, .35)})`; g.beginPath(); const yy = y + rand(3, 26); g.moveTo(0, yy); g.bezierCurveTo(80, yy + rand(-4, 4), 170, yy + rand(-4, 4), w, yy + rand(-3, 3)); g.stroke(); }
@@ -5803,19 +6149,19 @@ const MT = {
     g.fillStyle = '#808080'; g.fillRect(0, 0, w, h);
     for (let i = 0; i < 900; i++) { const v = rand(90, 170) | 0; g.fillStyle = `rgba(${v},${v},${v},.35)`; g.beginPath(); g.ellipse(rand(0, w), rand(0, h), rand(4, 18), rand(1, 4), 0, 0, 7); g.fill(); }
   }, 30, 30),
-  corrugated: (rx, ry, base) => canvasTex(128, 128, (g, w, h) => {
+  corrugated: (rx, ry, base) => surfTex('metal', 3, 128, 128, (g, w, h) => {
     for (let x = 0; x < w; x += 8) { const gr = g.createLinearGradient(x, 0, x + 8, 0); gr.addColorStop(0, base); gr.addColorStop(.5, '#9aa0a2'); gr.addColorStop(1, base); g.fillStyle = gr; g.fillRect(x, 0, 8, h); }
     stains(g, w, h, 8, 'rgba(110,50,20,.35)'); speckle(g, w, h, 1500, .1);
   }, rx, ry),
-  logs: () => canvasTex(128, 128, (g, w, h) => {
+  logs: () => surfTex('logs', 4, 128, 128, (g, w, h) => {
     for (let y = 0; y < h; y += 16) { const v = 60 + rand(-10, 10) | 0; g.fillStyle = `rgb(${v + 30},${v + 14},${v})`; g.fillRect(0, y, w, 14); g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(0, y + 14, w, 2); g.fillStyle = 'rgba(255,240,220,.08)'; g.fillRect(0, y + 2, w, 3); }
     speckle(g, w, h, 1200, .12);
   }),
-  snow: (rx, ry) => canvasTex(256, 256, (g, w, h) => {
+  snow: (rx, ry) => surfTex('snow', 1.6, 256, 256, (g, w, h) => {
     g.fillStyle = '#c9d0d8'; g.fillRect(0, 0, w, h); speckle(g, w, h, 9000, .1);
     stains(g, w, h, 14, 'rgba(150,160,175,.25)'); stains(g, w, h, 4, 'rgba(120,110,95,.25)');
   }, rx, ry),
-  rock: (rx, ry) => canvasTex(256, 256, (g, w, h) => {
+  rock: (rx, ry) => surfTex('rock', 4, 256, 256, (g, w, h) => {
     g.fillStyle = '#4a4c50'; g.fillRect(0, 0, w, h); speckle(g, w, h, 9000, .15);
     g.strokeStyle = 'rgba(15,15,18,.6)'; g.lineWidth = 2;
     for (let i = 0; i < 14; i++) { g.beginPath(); let x = rand(0, w), y = rand(0, h); g.moveTo(x, y); for (let k = 0; k < 6; k++) { x += rand(-25, 25); y += rand(-10, 25); g.lineTo(x, y); } g.stroke(); }
@@ -5829,7 +6175,7 @@ function mapKit(ox) {
   return {
     X,
     bx: (w, h, d, x, y, z, m, o) => box(w, h, d, X(x), y, z, m, o),
-    plane: (w, d, x, z, y, m) => { const pl = new THREE.Mesh(new THREE.PlaneGeometry(w, d), m); pl.rotation.x = -Math.PI / 2; pl.position.set(X(x), y, z); scene.add(pl); staticMeshes.push(pl); return pl; },
+    plane: (w, d, x, z, y, m) => { const pl = new THREE.Mesh(new THREE.PlaneGeometry(w, d, Math.ceil(w / 10), Math.ceil(d / 10)), m); pl.rotation.x = -Math.PI / 2; pl.position.set(X(x), y, z); scene.add(pl); staticMeshes.push(pl); return pl; },
     lamp: (x, z, h = 4.6, color = 0xffb066, inten = 1.1, dist = 15) => {
       box(.16, h, .16, X(x), h / 2, z, M.darkMetal);
       box(.7, .1, .3, X(x), h, z, M.darkMetal, { collide: false });
@@ -5856,7 +6202,7 @@ function buildPier(def) {
   const deckM = (w, d) => { const t = MT.planks(w / 4, d / 4); return weather(mat(0xffffff, { map: t, roughness: .85, bumpMap: t, bumpScale: .03 }), .25, .6); };
   const pile = mat(0x2c2219, { roughness: .9 });
   // water
-  const water = new THREE.Mesh(new THREE.PlaneGeometry(500, 500), pbr({ color: 0x0a171c, roughness: .14, metalness: .35, envMapIntensity: 1.3, bumpMap: MT.water(), bumpScale: .08 }));
+  const water = new THREE.Mesh(new THREE.PlaneGeometry(500, 500, 50, 50), pbr({ color: 0x0a171c, roughness: .14, metalness: .35, envMapIntensity: 1.3, bumpMap: MT.water(), bumpScale: .08 }));
   water.rotation.x = -Math.PI / 2; water.position.set(X(0), -1.1, 0); scene.add(water);
   def.water = water;
   // land strip (gravel) with a sea wall
@@ -6092,7 +6438,7 @@ function buildMine(def) {
 // opened room by room; zombies only get in through the boarded windows of rooms that are open.
 // No power, no perks, no buildables.
 // ---------------------------------------------------------------------------------------------
-MT.farmWall = () => canvasTex(512, 512, (g, w, h) => {
+MT.farmWall = () => surfTex('wall', 3, 512, 512, (g, w, h) => {
   const band = h * .62;   // canvas top = top of the wall; grimy whitewash above, bare fieldstone below
   g.fillStyle = '#9d9786'; g.fillRect(0, 0, w, band); speckle(g, w, band, 9000, .12);
   stains(g, w, band, 16, 'rgba(70,80,50,.25)'); stains(g, w, band, 10, 'rgba(60,45,30,.3)');
@@ -6123,7 +6469,7 @@ MT.farmWall = () => canvasTex(512, 512, (g, w, h) => {
   const grime = g.createLinearGradient(0, h - 70, 0, h); grime.addColorStop(0, 'rgba(15,12,8,0)'); grime.addColorStop(1, 'rgba(15,12,8,.8)');
   g.fillStyle = grime; g.fillRect(0, h - 70, w, 70);
 });
-MT.straw = (rx, ry) => canvasTex(256, 256, (g, w, h) => {
+MT.straw = (rx, ry) => surfTex('straw', 3, 256, 256, (g, w, h) => {
   g.fillStyle = '#6b5a32'; g.fillRect(0, 0, w, h);
   for (let i = 0; i < 1600; i++) { const v = rand(.5, 1); g.strokeStyle = `rgba(${200 * v | 0},${170 * v | 0},${90 * v | 0},.55)`; g.lineWidth = 1; g.beginPath(); const x = rand(0, w), y = rand(0, h), a = rand(0, 6.3), l = rand(4, 14); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); }
   stains(g, w, h, 4, 'rgba(30,25,10,.12)');
@@ -6144,11 +6490,12 @@ function buildFarm(def) {
   // walls: every segment is also a "wall" for zombie pathing, so they route through doorways
   const c0 = colliders.length;
   const win = { c: 0, w: 1.6, bottom: .9, top: 2.3 };
-  wallRun('x', -8, X(-13.15), X(16.15), [{ ...win, c: X(-9) }, { ...win, c: X(1) }, { ...win, c: X(11) }], wallM);
-  wallRun('x', 8, X(-13.15), X(16.15), [{ ...win, c: X(1) }, { ...win, c: X(11) }], wallM);
-  wallRun('z', X(-13), -8, 8, [{ ...win, c: 0 }], wallM);
-  wallRun('z', X(16), -8, 8, [{ ...win, c: -2 }], wallM);
-  wallRun('z', X(-4), -8, 8, [{ c: 0, w: 2, bottom: 0, top: 3, block: false }], wallM);    // kitchen | parlor
+  const ftrim = { rail: 1.52, railMat: mat(0x3a2a1c, { map: T.wood(), roughness: .7 }), baseMat: mat(0x241a12, { roughness: .8 }) };
+  wallRun('x', -8, X(-13.15), X(16.15), [{ ...win, c: X(-9) }, { ...win, c: X(1) }, { ...win, c: X(11) }], wallM, ftrim);
+  wallRun('x', 8, X(-13.15), X(16.15), [{ ...win, c: X(1) }, { ...win, c: X(11) }], wallM, ftrim);
+  wallRun('z', X(-13), -8, 8, [{ ...win, c: 0 }], wallM, ftrim);
+  wallRun('z', X(16), -8, 8, [{ ...win, c: -2 }], wallM, ftrim);
+  wallRun('z', X(-4), -8, 8, [{ c: 0, w: 2, bottom: 0, top: 3, block: false }], wallM, ftrim);    // kitchen | parlor
   wallRun('z', X(6), -8, 8, [{ c: 3, w: 2, bottom: 0, top: 3, block: false }], wallM);     // parlor | barn
   for (let i = c0; i < colliders.length; i++) if (colliders[i].minY < 1) { colliders[i].wall = true; navObstacles.push(colliders[i]); }   // not the lintels over doorways
   // windows, each belonging to a room
@@ -6273,7 +6620,7 @@ function buildFarm(def) {
 // wall, drink coolers, the pharmacy, an employees-only stockroom with an open loading dock, and a
 // fenced garden center. Zombies come in from the lot, the dock and the garden gate.
 // ---------------------------------------------------------------------------------------------
-MT.storeFloor = (rx, ry) => canvasTex(512, 512, (g, w, h) => {   // waxed vinyl tiles, scuffed
+MT.storeFloor = (rx, ry) => surfTex('vinyl', 1.5, 512, 512, (g, w, h) => {   // waxed vinyl tiles, scuffed
   const n = 4, c = w / n;
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const v = 196 + rand(-10, 8) | 0; g.fillStyle = `rgb(${v},${v - 2},${v - 6})`; g.fillRect(x * c, y * c, c, c); }
   speckle(g, w, h, 9000, .08);
@@ -6384,7 +6731,16 @@ function buildStore(def) {
   // ---- the building
   const extM = mat(0xb8ab92, { map: T.concrete(10, 2, '#9a8f7a'), roughness: .9 });
   const inM = mat(0xd8d4cc, { map: T.concrete(8, 2, '#c8c4bc'), roughness: .85 });
-  const wallSeg = (x0, x1, z0, z1, h = H, m = inM) => bx(x1 - x0, h, z1 - z0, (x0 + x1) / 2, h / 2, (z0 + z1) / 2, m, { uvWorld: true });
+  const kickM = mat(0x3a3d42, { roughness: .4, metalness: .3 }), stripeM = mat(0x9a2a22, { roughness: .45 });
+  const wallSeg = (x0, x1, z0, z1, h = H, m = inM) => {
+    const w = bx(x1 - x0, h, z1 - z0, (x0 + x1) / 2, h / 2, (z0 + z1) / 2, m, { uvWorld: true });
+    if (m === inM) {   // kick plate along the floor and the store's red band round the walls
+      bx(x1 - x0 + .04, .18, z1 - z0 + .05, (x0 + x1) / 2, .09, (z0 + z1) / 2, kickM, { collide: false });
+      bx(x1 - x0 + .03, .26, z1 - z0 + .04, (x0 + x1) / 2, 2.8, (z0 + z1) / 2, stripeM, { collide: false });
+      bx(x1 - x0 + .035, .04, z1 - z0 + .045, (x0 + x1) / 2, 2.95, (z0 + z1) / 2, kickM, { collide: false });
+    }
+    return w;
+  };
   wallSeg(-30.4, -19.5, 20, 20.4); wallSeg(-14.5, 14.5, 20, 20.4); wallSeg(19.5, 30.4, 20, 20.4);                 // front, two entrances
   for (const x of [-17, 17]) bx(5, H - 3.4, WT, x, 3.4 + (H - 3.4) / 2, 20.2, extM, { collide: false });        // over the doors
   wallSeg(-30.4, -6.5, -24.4, -24); wallSeg(-2.5, 30.4, -24.4, -24);                                             // back, stockroom doors
@@ -6733,6 +7089,7 @@ function enterMap(key) {
   if (!def.built) {
     def.build(def); def.built = true;
     scene.traverse(o => { if (o.isMesh && !o.material.transparent && !o.material.isMeshBasicMaterial && o.material.blending !== THREE.AdditiveBlending) o.castShadow = o.receiveShadow = true; });
+    Scatter.run(def.ox - 70, def.ox + 70, -65, 70);
     batchStatic();
     shootables = staticMeshes.slice();
     if (def.nav) buildNavGraph(def);
@@ -7256,6 +7613,7 @@ perkMachine('holster', 80.5, 53.4, Math.PI);      // Kessler Lumber: back of the
 buildBox();
 buildPowerAndForge();
 buildAtmosphere();
+depotDetail();
 buildBus();
 workbench(8.6, -7.35, 0);
 workbench(10, 25.35, Math.PI);
@@ -7267,6 +7625,7 @@ scene.traverse(o => {
   if (!o.isMesh || o.material.transparent || o.material.blending === THREE.AdditiveBlending || o.material.isMeshBasicMaterial) return;
   o.castShadow = o.receiveShadow = true;
 });
+Scatter.run(-120, 115, -25, 75);
 batchStatic();
 shootables = staticMeshes.slice();
 P.weapons.push(makeWeapon('m1911'));
