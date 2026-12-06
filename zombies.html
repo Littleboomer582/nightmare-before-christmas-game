@@ -70,6 +70,14 @@
   @keyframes rot{0%,30%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
   @media (orientation:portrait){.touch.playing #rotate{display:flex}}
   .touch .hints{display:none}
+  /* controller in use: no touch buttons, no cursor over the game, and button glyphs in the prompts */
+  .pad #touchUI{display:none!important}
+  .touch.pad .hints{display:block}
+  .playing.pad, .playing.pad canvas{cursor:none}
+  b.pb{display:inline-block;min-width:1.2em;padding:0 .25em;border:1.5px solid currentColor;border-radius:999px;text-align:center;line-height:1.15;font-family:'Oswald',sans-serif;font-size:.85em;font-weight:600}
+  .hints b.pb{border-radius:999px}
+  #scrOptions .list{overflow-y:auto;min-height:0;flex:0 1 auto;padding-bottom:24px;scrollbar-width:thin;scrollbar-color:rgba(242,163,58,.4) transparent;
+    -webkit-mask-image:linear-gradient(#000 calc(100% - 30px),transparent);mask-image:linear-gradient(#000 calc(100% - 30px),transparent)}
   @media (max-height:560px){
     .scr{overflow-y:auto;gap:18px;padding-block:max(14px,env(safe-area-inset-top,0px))}
     .panel{gap:10px}
@@ -365,6 +373,9 @@
         <div class="mi" tabindex="0">Survivor Name <input type="text" id="optName" maxlength="16" aria-label="Survivor name"></div>
         <button class="mi sel" data-opt="sens">Mouse Sensitivity <span class="bar"><i></i></span> <em></em></button>
         <button class="mi sel" data-opt="invertY">Invert Look <em></em></button>
+        <button class="mi sel" data-opt="padSens">Stick Sensitivity <span class="bar"><i></i></span> <em></em></button>
+        <button class="mi sel" data-opt="aimAssist">Aim Assist <em></em></button>
+        <button class="mi sel" data-opt="rumble">Vibration <em></em></button>
         <button class="mi sel" data-opt="fov">Field of View <span class="bar"><i></i></span> <em></em></button>
         <button class="mi sel" data-opt="volume">Master Volume <span class="bar"><i></i></span> <em></em></button>
         <button class="mi sel" data-opt="music">Menu Music <em></em></button>
@@ -407,6 +418,20 @@
             <dt>Q 1 2 3</dt><dd>Switch weapon (also mouse wheel)</dd>
             <dt>Esc</dt><dd>Pause</dd>
           </dl>
+        </div>
+        <div>
+          <h5>Controller</h5>
+          <dl>
+            <dt>Left stick</dt><dd>Move · click to sprint</dd>
+            <dt>Right stick</dt><dd>Aim · click to knife</dd>
+            <dt>RT / LT</dt><dd>Fire · aim down sights</dd>
+            <dt>X</dt><dd>Buy, use, pick up · hold to rebuild and build · reloads when there is nothing to use</dd>
+            <dt>A · B · Y</dt><dd>Jump · knife · switch weapon</dd>
+            <dt>RB / LB</dt><dd>Frag grenade · place a turret or trap</dd>
+            <dt>D-pad</dt><dd>Down reload · up place · left or right switch weapon</dd>
+            <dt>Start</dt><dd>Pause</dd>
+          </dl>
+          <p style="margin:6px 0 0;font-size:13px;color:#9a9384">PlayStation-style pads show their own symbols in the game. Menus run on the d-pad or left stick, A to choose and B to go back.</p>
         </div>
         <div>
           <h5>Staying alive</h5>
@@ -2547,7 +2572,7 @@ const input = { keys: {}, lmb: false, rmb: false, fPressed: false, fHeld: false 
 // Player settings, kept in this browser.
 const loadJSON = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch (e) { return d; } };
 const saveJSON = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
-const SETTINGS = Object.assign({ name: 'Survivor', quotes: 'voice', sens: 1.2, invertY: false, fov: 75, volume: .8, music: true, showFps: false, dynRes: true }, loadJSON('ded_settings', {}));
+const SETTINGS = Object.assign({ name: 'Survivor', quotes: 'voice', sens: 1.2, padSens: 1, aimAssist: true, rumble: true, invertY: false, fov: 75, volume: .8, music: true, showFps: false, dynRes: true }, loadJSON('ded_settings', {}));
 const saveSettings = () => saveJSON('ded_settings', SETTINGS);
 if (SETTINGS.music === true || !['original', 'custom', 'off'].includes(SETTINGS.music)) SETTINGS.music = SETTINGS.music === false ? 'off' : 'original';   // was on/off
 
@@ -5324,7 +5349,7 @@ function shieldBlocks(z) {
 function updateEquipHud() {
   const lines = [];
   if (P.shieldHp > 0) lines.push(`Riot Shield <span style="color:#8fc3ff">${'▮'.repeat(P.shieldHp)}${'▯'.repeat(SHIELD_HITS - P.shieldHp)}</span>`);
-  if (B.carry) lines.push(`${BUILDS[B.carry].name} — ${TOUCH ? 'tap' : 'press'} <b style="color:#ffd24a">${TOUCH ? 'PLACE' : 'T'}</b> to place`);
+  if (B.carry) lines.push(`${BUILDS[B.carry].name} — ${TOUCH && !Pad.active ? 'tap' : 'press'} <b style="color:#ffd24a">${Pad.active ? Pad.glyph('LB') : TOUCH ? 'PLACE' : 'T'}</b> to place`);
   if (TOUCH) $('tPlace').hidden = !B.carry;
   for (const k of activeBuilds()) {
     if (B.built[k]) continue;
@@ -5559,7 +5584,7 @@ let camShake = 0, recoilPitch = 0;
 const W_STATE = { fireCd: 0, reloading: 0, fired: false, knifeCd: 0, burstLeft: 0 };
 
 function currentSpread(w) {
-  const moving = input.keys.KeyW || input.keys.KeyA || input.keys.KeyS || input.keys.KeyD;
+  const moving = input.keys.KeyW || input.keys.KeyA || input.keys.KeyS || input.keys.KeyD || Pad.mag > .25;
   let s = w.def.spread * (moving ? 1.6 : 1) * (P.onGround ? 1 : 2);
   s *= 1 - vm.ads * .75;
   if (P.perks.has('steady')) s *= .5;
@@ -5577,6 +5602,7 @@ function fire() {
   SFX.shot(d.kind); Net.lastShot = performance.now();
   if (d.kind === 'shotgun' && !d.auto && !d.twin) setTimeout(() => SFX.pump(), 380);   // rack the pump
   vm.kick = Math.min(1, vm.kick + (d.kind === 'sniper' || d.kind === 'cannon' || d.kind === 'shotgun' ? 1 : .45));
+  if (Pad.active) { const heavy = d.kind === 'sniper' || d.kind === 'cannon' || d.kind === 'shotgun'; Pad.rumble(heavy ? .55 : .08, heavy ? .8 : .3, heavy ? 140 : 55); }
   const steady = P.perks.has('steady') ? .5 : 1;
   recoilPitch += steady * (d.kind === 'sniper' ? .03 : d.kind === 'shotgun' || d.kind === 'cannon' ? .025 : d.auto ? .006 : .012);
   // real recoil: the aim itself climbs (more for automatics held down) and kicks sideways a little
@@ -5946,7 +5972,8 @@ function updatePlayer(dt) {
   const k = input.keys;
   let f = (k.KeyW ? 1 : 0) - (k.KeyS ? 1 : 0), s = (k.KeyD ? 1 : 0) - (k.KeyA ? 1 : 0);
   if (stick.id !== null) { f = -stick.y; s = stick.x; }      // touch joystick is analog
-  const wantSprint = k.ShiftLeft || (stick.id !== null && stick.mag > .92 && f > .7);
+  else if (Pad.mag > 0) { f = -Pad.ly; s = Pad.lx; }         // and so is a controller's left stick
+  const wantSprint = k.ShiftLeft || (stick.id !== null && stick.mag > .92 && f > .7) || Pad.sprint;
   const sprinting = wantSprint && f > 0 && !input.rmb && P.stamina > 0 && W_STATE.reloading <= 0;
   P.sprinting = sprinting;
   const fleet = P.perks.has('fleet');
@@ -6072,7 +6099,8 @@ function updateInteract(dt) {
   currentInteract = best;
   const el = $('prompt');
   let html = best ? best.prompt() : '';
-  if (TOUCH) html = html.replace('Press <b>F</b>', 'Tap <b>USE</b>').replace('Hold <b>F</b>', 'Hold <b>USE</b>');
+  if (Pad.active) { const g = `<b class="pb">${Pad.glyph('X')}</b>`; html = html.replace('Press <b>F</b>', 'Press ' + g).replace('Hold <b>F</b>', 'Hold ' + g); }
+  else if (TOUCH) html = html.replace('Press <b>F</b>', 'Tap <b>USE</b>').replace('Hold <b>F</b>', 'Hold <b>USE</b>');
   if (el.innerHTML !== html) el.innerHTML = html;
   if (TOUCH) $('tUse').classList.toggle('dim', !(best && (best.use || best.hold)));
   if (best) {
@@ -6154,11 +6182,10 @@ function setupTouch() {
   document.addEventListener('touchmove', e => { if (G.state === 'playing') e.preventDefault(); }, { passive: false });
   document.addEventListener('gesturestart', e => e.preventDefault());
 }
-// Gentle aim assist for touch: while firing or aiming, ease the view onto a zombie close to the crosshair.
-function touchAimAssist(dt) {
-  if (!TOUCH || !(input.lmb || vm.ads > .5)) return;
+// The zombie nearest the crosshair inside a cone (radians), as a unit vector from the camera, or null.
+function aimTarget(cone) {
   const cam = camera.position, fwd = new V3(0, 0, -1).applyQuaternion(camera.quaternion);
-  let best = null, bestA = .14;   // about 8 degrees
+  let best = null, bestA = cone;
   for (const z of zombies) {
     if (z.dead || z.rise < 1) continue;
     const to = new V3(z.pos.x - cam.x, 1.35 - cam.y + P.pos.y, z.pos.z - cam.z), d = to.length();
@@ -6166,11 +6193,194 @@ function touchAimAssist(dt) {
     const a = to.normalize().angleTo(fwd);
     if (a < bestA) { bestA = a; best = to; }
   }
+  return best;
+}
+// Gentle aim assist for touch and controllers: while firing or aiming, ease the view onto a zombie
+// close to the crosshair. A controller gets a narrower, softer pull than a thumb on glass.
+function aimAssist(dt) {
+  if (!SETTINGS.aimAssist || !(Pad.active || TOUCH) || !(input.lmb || vm.ads > .5)) return;
+  const best = aimTarget(Pad.active ? .1 : .14);   // about 6 or 8 degrees
   if (!best) return;
   const wantYaw = Math.atan2(-best.x, -best.z), wantPitch = Math.asin(clamp(best.y, -1, 1));
   let dy = wantYaw - P.yaw; while (dy > Math.PI) dy -= Math.PI * 2; while (dy < -Math.PI) dy += Math.PI * 2;
-  const k = Math.min(1, dt * 4);
+  const k = Math.min(1, dt * (Pad.active ? 2.4 : 4));
   P.yaw += dy * k; P.pitch += (wantPitch - P.pitch) * k;
+}
+
+/* =====================================================================
+   CONTROLLER: any gamepad the browser reports, read in the standard layout every frame.
+   Left stick moves (click to sprint), right stick aims, RT fires, LT aims down sights.
+   Menus run on the d-pad or left stick, A to choose, B to go back.
+   ===================================================================== */
+const BTN = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, BACK: 8, START: 9, L3: 10, R3: 11, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 };
+const PAD_GLYPH = {
+  xb: { A: 'A', B: 'B', X: 'X', Y: 'Y', LB: 'LB', RB: 'RB', LT: 'LT', RT: 'RT', START: 'START' },
+  ps: { A: '✕', B: '○', X: '□', Y: '△', LB: 'L1', RB: 'R1', LT: 'L2', RT: 'R2', START: 'OPTIONS' },
+};
+const isPsPad = id => !/xbox|xinput/i.test(id) && /054c|playstation|dualshock|dualsense|^wireless controller/i.test(id);
+const Pad = {
+  supported: typeof navigator.getGamepads === 'function',
+  connected: false, active: false, ps: false, idx: -1, gp: null,
+  btn: [], prev: [], rel: [],   // held this frame, held last frame, when each was last let go
+  lx: 0, ly: 0, mag: 0, sprint: false, boostT: 0, nav: null, navT: 0, hp: 0, shake: 0, wasDown: false,
+  glyph(b) { return PAD_GLYPH[this.ps ? 'ps' : 'xb'][b]; },
+  // The pad in use: the last one a button was pressed on, else the first. Only pads the browser maps to the
+  // standard layout are read (Xbox, PlayStation, Switch Pro and most others; every pad on Android); on any
+  // other layout the triggers sit on axes that rest at -1 and the buttons are numbered differently.
+  read() {
+    if (!this.supported) return null;
+    let list; try { list = navigator.getGamepads(); } catch (e) { return null; }
+    let cur = null, first = null;
+    for (let i = 0; list && i < list.length; i++) {
+      const gp = list[i];
+      if (!gp || !gp.connected || gp.mapping !== 'standard') continue;
+      if (!first) first = gp;
+      if (gp.index === this.idx) cur = cur || gp;
+      else if (gp.buttons.some(b => b.pressed)) { cur = gp; this.idx = gp.index; this.ps = isPsPad(gp.id); }
+    }
+    if (!cur && first) { cur = first; this.idx = first.index; this.ps = isPsPad(first.id); }
+    return cur;
+  },
+  setActive(on) {
+    if (this.active === on) return;
+    this.active = on;
+    document.documentElement.classList.toggle('pad', on);
+    if (!on) { this.sprint = false; this.boostT = 0; }
+    refreshInputLabels();
+  },
+  update(dt) {
+    const gp = this.read();
+    this.gp = gp;
+    if (!gp) { if (this.connected) this.lost(); return; }
+    if (!this.connected) { this.connected = true; this.hp = P.hp; this.btn.length = 0; cheatToast('CONTROLLER CONNECTED', 2200); }
+    const b = this.btn, bt = gp.buttons, now = performance.now();
+    for (let i = 0; i < 16; i++) {
+      this.prev[i] = !!b[i];
+      const x = bt[i]; let v = x ? x.value || (x.pressed ? 1 : 0) : 0;
+      b[i] = i === BTN.LT || i === BTN.RT ? v > (b[i] ? .2 : .35) : v > .5 || !!(x && x.pressed);   // triggers: a little give before they let go
+      if (this.prev[i] && !b[i]) this.rel[i] = now;
+    }
+    const ax = gp.axes, dz = (x, y, d) => {   // round dead zone, then rescale so the stick still reaches 1
+      const m = Math.hypot(x, y); if (m < d) return [0, 0, 0];
+      const k = Math.min(1, (m - d) / (1 - d)); return [x / m * k, y / m * k, k];
+    };
+    [this.lx, this.ly, this.mag] = dz(ax[0] || 0, ax[1] || 0, .18);
+    const [rx, ry, rm] = dz(ax[2] || 0, ax[3] || 0, .15);
+    if (b.some(Boolean) || this.mag > .45 || rm > .45) this.setActive(true);
+    const press = i => b[i] && !this.prev[i];
+    if (G.state === 'playing') this.play(dt, press, rx, ry, rm);
+    else { this.sprint = false; this.menu(dt, press); }
+    // feel it: getting hit, a blast close by, going down
+    if (G.state === 'playing') {
+      if (P.down && !this.wasDown) this.rumble(1, 1, 600);
+      else if (P.hp < this.hp - 1) this.rumble(.45, .7, 160);
+      else if (camShake > this.shake + .15) this.rumble(.8, .5, 260);
+    }
+    this.hp = P.hp; this.shake = camShake; this.wasDown = P.down;
+  },
+  play(dt, press, rx, ry, rm) {
+    const b = this.btn, changed = i => b[i] !== this.prev[i];
+    if (press(BTN.START) || press(BTN.BACK)) { pauseGame(); return; }
+    // held controls only touch the shared input when they change, so mouse and keyboard keep working too
+    if (changed(BTN.RT)) input.lmb = b[BTN.RT];
+    if (changed(BTN.LT)) input.rmb = b[BTN.LT];
+    if (changed(BTN.A)) input.keys.Space = b[BTN.A];
+    if (changed(BTN.X)) input.fHeld = b[BTN.X];
+    if (press(BTN.X)) { const it = currentInteract; if (it && (it.use || it.hold)) input.fPressed = true; else startReload(); }
+    if (press(BTN.DOWN)) startReload();
+    if (press(BTN.B) || press(BTN.R3)) knife();
+    if (press(BTN.Y) || press(BTN.LEFT) || press(BTN.RIGHT)) switchWeapon();
+    if (press(BTN.RB)) throwGrenade();
+    if (press(BTN.LB) || press(BTN.UP)) placeEquipment();
+    if (press(BTN.L3) && this.mag > .2) this.sprint = !this.sprint;
+    if (this.mag < .2 || -this.ly < .3) this.sprint = false;   // stopping or easing off forward ends the sprint
+    // aim: a curve for fine control near the centre, a turn boost when the stick is held hard over
+    if (rm <= 0) { this.boostT = 0; return; }
+    const c = Math.pow(rm, 1.8) / rm, x = rx * c, y = ry * c;
+    this.boostT = Math.abs(rx) > .95 ? this.boostT + dt : 0;
+    const boost = 1 + clamp((this.boostT - .3) / .35, 0, 1) * .75;
+    const w = P.weapons[P.cur];
+    const ads = (1 - vm.ads * .45) * (w.def.zoom ? 1 - vm.ads * .5 : 1);
+    const sticky = SETTINGS.aimAssist && this.boostT === 0 && aimTarget(.06) ? .55 : 1;   // slows over a target
+    const k = SETTINGS.padSens * ads * sticky * dt;
+    const dYaw = x * 3.2 * boost * k, dPitch = y * 2.2 * k;
+    P.yaw -= dYaw; P.pitch = clamp(P.pitch - dPitch * (SETTINGS.invertY ? -1 : 1), -1.5, 1.5);
+    vm.lookDX += dYaw * 380; vm.lookDY += dPitch * 380;   // weapon sway, in the mouse's units
+  },
+  menu(dt, press) {
+    if ($('overlay').hidden) return;
+    const b = this.btn, key = code => menuKey({ code, preventDefault() {} });
+    if (Menu.cur === 'scrTitle' || Menu.cur === 'scrLoading') { if (b.some((v, i) => v && !this.prev[i])) key('Enter'); return; }
+    let dir = b[BTN.UP] ? 'ArrowUp' : b[BTN.DOWN] ? 'ArrowDown' : b[BTN.LEFT] ? 'ArrowLeft' : b[BTN.RIGHT] ? 'ArrowRight' : null;
+    if (!dir && this.mag > .55) dir = Math.abs(this.lx) > Math.abs(this.ly) ? (this.lx > 0 ? 'ArrowRight' : 'ArrowLeft') : (this.ly > 0 ? 'ArrowDown' : 'ArrowUp');
+    const now = performance.now();   // real time, so a slow frame rate doesn't slow the menus down
+    if (dir !== this.nav) { this.nav = dir; this.navT = now + 400; if (dir) key(dir); }   // first step at once,
+    else if (dir && now >= this.navT) { this.navT = now + 110; key(dir); }               // then repeat while held
+    if (press(BTN.A)) {
+      const scr = $(Menu.cur), el = document.activeElement;
+      if (el && scr.contains(el) && el.classList.contains('mi')) {
+        const inp = el.querySelector('input');
+        if (inp) inp.focus(); else el.click();
+      } else { const f = [...scr.querySelectorAll('.mi')].find(m => m.offsetParent); if (f) { f.focus({ preventScroll: true }); uiTick(); } }
+    }
+    if (press(BTN.B)) {
+      if (document.activeElement && document.activeElement.tagName === 'INPUT') document.activeElement.closest('.mi').focus();
+      else if (Menu.cur === 'scrPause') { uiPick(); resumeGame(); }
+      else key('Escape');
+    }
+    if (press(BTN.START) && Menu.cur === 'scrPause') { uiPick(); resumeGame(); }
+  },
+  lost() {
+    this.connected = false; this.gp = null; this.btn.length = this.prev.length = 0;
+    this.lx = this.ly = this.mag = 0; this.nav = null;
+    if (!this.active) return;
+    input.lmb = input.rmb = input.fHeld = false; input.keys.Space = false;
+    if (G.state === 'playing') pauseGame();
+    this.setActive(false);
+    cheatToast('CONTROLLER DISCONNECTED', 2600);
+  },
+  rumble(strong, weak, ms, force) {
+    if ((!this.active && !force) || !SETTINGS.rumble || !this.gp) return;
+    try {
+      const a = this.gp.vibrationActuator;
+      if (a && a.playEffect) { const r = a.playEffect('dual-rumble', { startDelay: 0, duration: ms, strongMagnitude: strong, weakMagnitude: weak }); if (r && r.catch) r.catch(() => {}); }
+      else if (this.gp.hapticActuators && this.gp.hapticActuators[0]) this.gp.hapticActuators[0].pulse(Math.max(strong, weak), ms);
+    } catch (e) {}
+  },
+  // Pressed now, or let go a moment ago (Android turns B into Back on release).
+  recent(i) {
+    const gp = this.read();
+    return !!(this.btn[i] || performance.now() - (this.rel[i] || -1e9) < 400 || (gp && gp.buttons[i] && gp.buttons[i].pressed));
+  },
+  // Some systems also send a key for a controller button (Android: d-pad → arrows, A → Enter).
+  // Those keys are dropped, since the controller is already read directly.
+  echo(e) {
+    if (!this.connected || !e.isTrusted) return false;
+    if (!e.code && !(e.target && e.target.tagName === 'INPUT')) return true;
+    const gp = this.read(); if (!gp) return false;
+    const on = i => !!(gp.buttons[i] && gp.buttons[i].pressed), ax = gp.axes;
+    switch (e.code) {
+      case 'ArrowUp': return on(BTN.UP) || (ax[1] || 0) < -.3;
+      case 'ArrowDown': return on(BTN.DOWN) || (ax[1] || 0) > .3;
+      case 'ArrowLeft': return on(BTN.LEFT) || (ax[0] || 0) < -.3;
+      case 'ArrowRight': return on(BTN.RIGHT) || (ax[0] || 0) > .3;
+      case 'Enter': case 'NumpadEnter': case 'Space': return [0, 2, 3, 9, 10, 11].some(on);
+      case 'Escape': case 'Backspace': case 'BrowserBack': return on(BTN.B);
+    }
+    return false;
+  },
+};
+const beginText = () => Pad.active ? 'PRESS ANY BUTTON TO BEGIN' : TOUCH ? 'TAP TO BEGIN' : 'PRESS ANY KEY TO BEGIN';
+// Words and glyphs that name the controls follow whatever was used last: keys, touch or a controller.
+function refreshInputLabels() {
+  $('pressKey').textContent = Pad.active ? 'PRESS ANY BUTTON' : TOUCH ? 'TAP TO START' : 'PRESS ANY KEY';
+  if (G.loadReady) $('loadGo').textContent = beginText();
+  document.querySelectorAll('#overlay .hints').forEach(h => {
+    if (h.dataset.kb === undefined) h.dataset.kb = h.innerHTML;
+    h.innerHTML = !Pad.active ? h.dataset.kb : h.dataset.kb
+      .replace('<b>Enter</b>', `<b class="pb">${Pad.glyph('A')}</b>`).replace('<b>Esc</b>', `<b class="pb">${Pad.glyph('B')}</b>`);
+  });
+  if (G.state === 'playing' || G.state === 'paused') updateEquipHud();
 }
 
 /* =====================================================================
@@ -7335,7 +7545,10 @@ const OPTS = {
   fov:     { get: () => SETTINGS.fov, set: v => SETTINGS.fov = v, min: 60, max: 100, step: 5, fmt: v => `${v}°` },
   volume:  { get: () => SETTINGS.volume, set: v => { SETTINGS.volume = v; if (master) master.gain.value = .55 * v; if (CustomMusic.el) CustomMusic.el.volume = clamp(v * .7, 0, 1); }, min: 0, max: 1, step: .1, fmt: v => `${Math.round(v * 100)}%` },
   invertY: { toggle: true, get: () => SETTINGS.invertY, set: v => SETTINGS.invertY = v },
-  touch:   { list: ['auto', 'on', 'off'], labels: { auto: 'Auto', on: 'On', off: 'Off' }, get: () => SETTINGS.touch || 'auto', set: v => { SETTINGS.touch = v; TOUCH = v === 'on' || (v === 'auto' && TOUCH_DEVICE); document.documentElement.classList.toggle('touch', TOUCH); $('pressKey').textContent = TOUCH ? 'TAP TO START' : 'PRESS ANY KEY'; } },
+  padSens: { get: () => SETTINGS.padSens, set: v => SETTINGS.padSens = v, min: .4, max: 2.5, step: .1, fmt: v => v.toFixed(1) },
+  aimAssist: { toggle: true, get: () => SETTINGS.aimAssist, set: v => SETTINGS.aimAssist = v },
+  rumble:  { toggle: true, get: () => SETTINGS.rumble, set: v => { SETTINGS.rumble = v; if (v) Pad.rumble(.6, .6, 220, true); } },
+  touch:   { list: ['auto', 'on', 'off'], labels: { auto: 'Auto', on: 'On', off: 'Off' }, get: () => SETTINGS.touch || 'auto', set: v => { SETTINGS.touch = v; TOUCH = v === 'on' || (v === 'auto' && TOUCH_DEVICE); document.documentElement.classList.toggle('touch', TOUCH); refreshInputLabels(); } },
   showFps: { toggle: true, get: () => SETTINGS.showFps, set: v => { SETTINGS.showFps = v; $('fps').hidden = !v; } },
   music:   { list: ['original', 'custom', 'off'], labels: { original: 'Original', custom: 'Your Song', off: 'Off' }, get: () => SETTINGS.music, set: v => {
     if (v === 'custom' && !CustomMusic.ready) { pickMenuMusic(); return; }   // nothing chosen yet: choose one
@@ -7429,7 +7642,7 @@ function launchMatch(cfg) {
     t = (performance.now() - t0) / 1000;
     $('loadBar').style.width = `${Math.min(100, t / dur * 100)}%`;
     if (Math.floor(t / 2.4) !== Math.floor((t - .1) / 2.4)) showTip();
-    if (t >= dur) { clearInterval(iv); G.loadReady = true; $('loadGo').textContent = TOUCH ? 'TAP TO BEGIN' : 'PRESS ANY KEY TO BEGIN'; $('loadGo').classList.add('ready'); }
+    if (t >= dur) { clearInterval(iv); G.loadReady = true; $('loadGo').textContent = beginText(); $('loadGo').classList.add('ready'); }
   }, 100);
   G.loadReady = false;
 }
@@ -7471,7 +7684,7 @@ function resumeGame() {
 }
 // Desktop: capture the mouse. Touch: go fullscreen and hold landscape where the browser allows it.
 function grabInput() {
-  if (!TOUCH) { renderer.domElement.requestPointerLock && renderer.domElement.requestPointerLock(); return; }
+  if (!TOUCH) { if (!Pad.active && renderer.domElement.requestPointerLock) { try { const r = renderer.domElement.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) {} } return; }
   const de = document.documentElement;
   if (!document.fullscreenElement && de.requestFullscreen) {
     de.requestFullscreen({ navigationUI: 'hide' }).then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => {})).catch(() => {});
@@ -7519,7 +7732,7 @@ function bootMenus() {
     const onEm = e.clientX >= r.left - 16 && e.clientX <= r.right + 12;
     adjust(b, onEm && e.clientX < r.left + Math.min(40, r.width / 2) ? -1 : 1, !onEm);
   }));
-  $('pressKey').textContent = TOUCH ? 'TAP TO START' : 'PRESS ANY KEY';
+  refreshInputLabels();
   document.querySelectorAll('#overlay .mi').forEach(b => b.addEventListener('mouseenter', () => { if (document.activeElement !== b) { b.focus({ preventScroll: true }); uiTick(); } }));
   $('btnStart').onclick = () => { uiPick(); saveJSON('ded_lastcfg', CFG); launchMatch(CFG); };
   $('btnHost').onclick = () => { uiPick(); saveJSON('ded_lastcfg', CFG); netHost(); };
@@ -7564,7 +7777,7 @@ function menuKey(e) {
   if (e.code === 'ArrowDown' || e.code === 'ArrowUp') {
     e.preventDefault();
     const n = items[(i + (e.code === 'ArrowDown' ? 1 : -1) + items.length) % items.length];
-    if (n) { n.focus({ preventScroll: true }); uiTick(); }
+    if (n) { n.focus({ preventScroll: true }); n.scrollIntoView({ block: 'nearest' }); uiTick(); }
   } else if ((e.code === 'ArrowLeft' || e.code === 'ArrowRight') && document.activeElement.classList.contains('sel')) {
     e.preventDefault(); adjust(document.activeElement, e.code === 'ArrowRight' ? 1 : -1);
   } else if (e.code === 'Escape' || e.code === 'Backspace') {
@@ -7588,6 +7801,7 @@ document.addEventListener('visibilitychange', () => {
 window.onAppPause = () => { if (G.state === 'playing') pauseGame(); if (AC) AC.suspend(); CustomMusic.stop(); };
 window.onAppResume = () => { if (AC && G.state !== 'playing') AC.resume(); if (MenuMusic.on && MenuMusic.custom) CustomMusic.play(); };
 window.androidBack = () => {
+  if (Pad.recent(BTN.B)) return;   // the controller's B already did its own job
   if (G.state === 'playing') { pauseGame(); return; }
   if (G.state === 'paused' && Menu.cur === 'scrPause') { resumeGame(); return; }
   if (Menu.cur === 'scrLoading') return;
@@ -7602,6 +7816,7 @@ renderer.domElement.addEventListener('click', () => {
   if (G.state === 'playing' && !TOUCH && !document.pointerLockElement) renderer.domElement.requestPointerLock();
 });
 document.addEventListener('mousemove', e => {
+  if (Pad.active && Math.abs(e.movementX) + Math.abs(e.movementY) > 4) Pad.setActive(false);
   if (G.state !== 'playing' || !document.pointerLockElement) return;
   const k = .0022 * SETTINGS.sens * (1 - vm.ads * .45) * (P.weapons[P.cur].def.zoom ? (1 - vm.ads * .5) : 1);
   vm.lookDX += e.movementX; vm.lookDY += e.movementY;
@@ -7613,10 +7828,14 @@ document.addEventListener('mousedown', e => {
 });
 document.addEventListener('mouseup', e => { if (e.button === 0) input.lmb = false; if (e.button === 2) input.rmb = false; });
 document.addEventListener('contextmenu', e => e.preventDefault());
+document.addEventListener('pointerdown', () => Pad.setActive(false), true);
 document.addEventListener('wheel', e => { if (G.state === 'playing') switchWeapon(); });
 document.addEventListener('keydown', e => {
+  if (Pad.echo(e)) { e.preventDefault(); return; }   // a key the system made from a controller button
+  Pad.setActive(false);
   input.keys[e.code] = true;
   if (G.state !== 'playing') { menuKey(e); return; }
+  if (e.code === 'Escape' && !document.pointerLockElement) { pauseGame(); return; }
   if (e.code === 'KeyF' || e.code === 'KeyE') { if (!e.repeat) input.fPressed = true; input.fHeld = true; }
   if (e.code === 'KeyR') startReload();
   if (e.code === 'KeyV') knife();
@@ -8377,9 +8596,10 @@ function frame(now) {
   if (SHADOWS && (++frameNo & 1)) renderer.shadowMap.needsUpdate = true;
   if (fpsT > .5) { if (SETTINGS.showFps) $('fps').textContent = `${Math.round(fpsN / fpsT)} FPS`; fpsT = 0; fpsN = 0; }
   netTick(dt);
+  Pad.update(dt);
   if (G.state === 'playing' || (G.state === 'paused' && Net.inGame)) {   // online, the game goes on under the pause menu
     G.time += dt;
-    touchAimAssist(dt);
+    aimAssist(dt);
     updatePlayer(dt);
     updateWeapon(dt);
     updateGrenades(dt);

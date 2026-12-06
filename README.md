@@ -90,6 +90,13 @@ Every recording is cleaned the same way: rumble and hiss reduced, silence trimme
 **Controls:** WASD move · Shift sprint · Space jump · Mouse aim · LMB fire · RMB aim down sights · R reload ·
 F/E interact · V knife · G grenade · T place turret/trap · Q/1/2/3/wheel switch weapon · Esc pause.
 
+**Controller:** plug in or pair any gamepad (Xbox, PlayStation, Switch Pro, 8BitDo and other standard-layout pads) and press a button; it works in the browser, the Android app and the iPhone/iPad app.
+- Left stick move (click to sprint) · right stick aim · **RT** fire · **LT** aim down sights · **A** jump · **B** or right-stick click knife · **Y** switch weapon · **RB** grenade · **LB** place turret/trap · **Start** pause.
+- **X** buys, uses and picks up (hold it to rebuild windows and build parts); with nothing in front of you it reloads. The d-pad has reload (down), place (up) and weapon switching (left/right) too.
+- The menus run on the d-pad or left stick: **A** chooses, **B** goes back, left/right change a setting.
+- Prompts and menu hints switch to the controller's buttons (PlayStation pads get ✕ ○ □ △) as soon as you use it, and back to keys, touch or mouse the moment you use those. On a phone the touch buttons hide while the controller is in use.
+- Options has **Stick Sensitivity**, **Aim Assist** (a light slow-down over a target and a soft pull while you fire or aim; also covers touch) and **Vibration** (firing, getting hit, blasts and going down). Unplugging the controller pauses the match.
+
 **Reloads:** every gun reloads its own way, animated in first person with your support hand doing the work: rifles and SMGs drop the magazine, seat a fresh one and rack the charging handle; snipers swap the magazine and work the bolt; machine guns swap the box; the pistol drops its magazine out of the grip and racks the slide; the revolver swings its cylinder out, dumps the brass and takes a speedloader; pump and auto shotguns are fed shell by shell and racked; the double-barrel breaks open; the Ray Pistol's glowing cell is lifted out and a fresh one charges up; the Arc Thrower swaps its battery; the Ripsaw swaps its drum of blades. Magazine guns keep the recorded reload sound; the rest have sounds timed to the motion. Quickhands Cola speeds the whole animation up.
 
 **Operator:** design your survivor from the main menu: jacket colour and pattern (plain, woodland camo, digital camo, tiger stripe, hi-vis stripes, plaid), pants, skin tone, headgear (beanie, cap, helmet, hood, headband), face (bandana, gas mask, goggles, skull mask, war paint), gloves, backpack and name colour, with a 3D preview you can drag to turn and a Randomize button. Your sleeves and gloves show in first person, and online your teammates see the whole operator with your name in your colour.
@@ -112,7 +119,7 @@ Up to four players on any mix of phones (the Android app) and browsers. One play
 
 ## iPhone and iPad app
 
-`ios/dist/DeadEndDepot.ipa` is the game packaged as an iOS app (iOS 15 or newer, iPhone and iPad): full screen in landscape, completely offline (fonts, three.js, sounds and voice lines are bundled), with settings, scores and secrets saved on the device, online co-op, the device's own voice for the quotes, and **Choose Menu Song** picking a song from Files.
+`ios/dist/DeadEndDepot.ipa` is the game packaged as an iOS app (iOS 15 or newer, iPhone and iPad): full screen in landscape, completely offline (fonts, three.js, sounds and voice lines are bundled), with settings, scores and secrets saved on the device, online co-op, the device's own voice for the quotes, **Choose Menu Song** picking a song from Files, and support for paired game controllers.
 
 - **Built on GitHub:** iOS apps can only be compiled with Apple's tools, so `.github/workflows/ios.yml` builds it on a macOS runner whenever the game changes, keeps the IPA as a download on the run, and commits it back to `ios/dist/`. To build it on a Mac yourself: `ios/build.sh [buildNumber] [version]` (needs Xcode).
 - **The app:** `ios/App/main.swift` is a WKWebView that serves the bundled game from `app://localhost/`, keeps the screen awake, hides the status bar and home indicator, and pauses the match when you leave the app. `ios/icon-1024.png` is the same icon art as Android's (`ICON_SIZE=1024 ICON_OUT=ios/icon-1024.png node android/tools/make_icon.js`).
@@ -120,7 +127,7 @@ Up to four players on any mix of phones (the Android app) and browsers. One play
 
 ## Android app
 
-`android/dist/DeadEndDepot.apk` is the game packaged as an Android app (Android 7.0 or newer). It runs full screen in landscape, works completely offline (three.js and the fonts are bundled inside), keeps your settings and leaderboard, and uses the touch controls. The Back button pauses during play, steps back through menus, and exits from the title screen.
+`android/dist/DeadEndDepot.apk` is the game packaged as an Android app (Android 7.0 or newer). It runs full screen in landscape, works completely offline (three.js and the fonts are bundled inside), keeps your settings and leaderboard, and uses the touch controls or a Bluetooth/USB controller. The Back button pauses during play, steps back through menus, and exits from the title screen.
 
 **Installing:** copy the APK to your phone (or download it from GitHub on the phone) and open it. Android asks you to allow installs from that app (your browser or Files) the first time; Play Protect may warn that the app is from an unknown developer, choose to install anyway.
 
