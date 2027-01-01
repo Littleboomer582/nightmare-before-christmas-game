@@ -1,0 +1,23 @@
+[package]
+name = "dead-end-depot"
+version = "2.13.0"
+description = "Dead End Depot, the round-based zombies survival game, as a Windows app"
+edition = "2021"
+publish = false
+
+[build-dependencies]
+tauri-build = { version = "2.8", features = [] }
+
+[dependencies]
+tauri = { version = "2.13", features = [] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_UI_Shell"] }
+
+# a small, fast exe
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

@@ -117,6 +117,16 @@ Up to four players on any mix of phones (the Android app) and browsers. One play
 - **Zombies** chase whichever standing player is nearest, and rounds have 50% more zombies for each extra player.
 - The host's game must stay open and on screen: if the host leaves, the game ends for everyone.
 
+## Windows app
+
+`windows/dist/DeadEndDepot.exe` is the game as a Windows program (Windows 10 or 11, 64-bit). It is one file with nothing to install: download it and double-click to play. Everything is inside the exe (the game, fonts, three.js, sounds and voice lines), so it plays offline; online co-op works when you're connected.
+
+- **Playing:** it opens full screen. **F11** or **Alt+Enter** switches to a window and back, and it remembers which you chose. The main menu has **Quit Game**. Switching to another window pauses the match and the sound. Mouse and keyboard, or any controller, as in the browser. Settings, leaderboards and secrets are kept for your Windows account.
+- **First launch:** the exe isn't code-signed, so Windows SmartScreen may say "Windows protected your PC": choose **More info**, then **Run anyway** (once).
+- **Installer:** `windows/dist/DeadEndDepot-Setup.exe` installs it instead, with a Start menu shortcut and an uninstaller (no administrator rights needed). It also installs Microsoft's WebView2 runtime if the PC lacks it; Windows 10 and 11 normally include it, and the plain exe offers the download page if it's missing.
+- **Built on GitHub:** `.github/workflows/windows.yml` builds both on a Windows runner whenever the game changes, starts the exe for a short scripted match to check that it really runs, and commits the exes back to `windows/dist/`. To build on a Windows PC yourself: `bash windows/build.sh [version]` (needs Rust, Node and Python).
+- **The app:** a small [Tauri](https://tauri.app) program (`windows/src-tauri/`) that runs the bundled game in the Microsoft Edge WebView2 engine built into Windows. `windows/src-tauri/src/desktop.js` adds the Quit item, the full-screen keys and the pause-on-switch, and keeps browser shortcuts (reload, zoom, print) out of the way. The icon is the same art as the phone apps.
+
 ## iPhone and iPad app
 
 `ios/dist/DeadEndDepot.ipa` is the game packaged as an iOS app (iOS 15 or newer, iPhone and iPad): full screen in landscape, completely offline (fonts, three.js, sounds and voice lines are bundled), with settings, scores and secrets saved on the device, online co-op, the device's own voice for the quotes, **Choose Menu Song** picking a song from Files, and support for paired game controllers.
