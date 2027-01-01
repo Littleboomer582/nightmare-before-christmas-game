@@ -1,0 +1,111 @@
+# Builds the Windows app (DeadEndDepot.exe and DeadEndDepot-Setup.exe) on a Windows runner whenever the
+# game or the Windows app changes, starts the exe for a short scripted match to check it really runs,
+# keeps everything as downloads on the run, and saves the two exes to windows/dist/ on the branch.
+name: Windows app
+
+on:
+  push:
+    branches: [claude/loving-bohr-oilhns, main, master]
+    paths: [zombies.html, sounds/**, voice/**, windows/build.sh, windows/src-tauri/**, ios/icon-1024.png, android/tools/apk.py, .github/workflows/windows.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  exe:
+    runs-on: windows-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: windows/src-tauri -> target
+
+      - name: Build the exe and the installer
+        shell: bash
+        env:
+          APP_VERSION: "2.14"   # keep in step with the Android and iOS apps
+          PYTHON: python
+        run: bash windows/build.sh "$APP_VERSION"
+
+      - name: Make sure this runner has the WebView2 runtime (Windows 10 and 11 PCs already do)
+        shell: pwsh
+        run: |
+          $k = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+          if (Test-Path $k) { "WebView2 $((Get-ItemProperty $k).pv)"; exit 0 }
+          Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile "$env:RUNNER_TEMP\wv2.exe"
+          Start-Process "$env:RUNNER_TEMP\wv2.exe" -ArgumentList '/silent', '/install' -Wait
+          "installed WebView2 $((Get-ItemProperty $k).pv)"
+
+      - name: Test run (start the game, play a short match, take a screenshot)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force smoke | Out-Null
+          $log = Join-Path (Resolve-Path smoke) 'ded.log'
+          $env:DED_LOG = $log; $env:DED_SMOKE = '1'
+          $p = Start-Process -FilePath windows\dist\DeadEndDepot.exe -PassThru
+          $deadline = (Get-Date).AddSeconds(180)
+          while ((Get-Date) -lt $deadline -and -not $p.HasExited) {
+            if ((Test-Path $log) -and (Select-String -Path $log -Pattern '^smoke done' -Quiet)) { break }
+            Start-Sleep -Seconds 2
+          }
+          try {
+            Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+            $s = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp = New-Object System.Drawing.Bitmap $s.Width, $s.Height
+            [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($s.Location, [System.Drawing.Point]::Empty, $s.Size)
+            $bmp.Save("smoke\screen.png")
+          } catch { "no screenshot: $_" }
+          $exited = $p.HasExited
+          if (-not $exited) { Stop-Process -Id $p.Id -Force }
+          $text = if (Test-Path $log) { Get-Content $log -Raw } else { '' }
+          "---- log ----"; $text
+          if ($exited) { throw 'the game closed by itself' }
+          if ($text -notmatch 'smoke playing state=playing') { throw 'the match did not start' }
+          if ($text -notmatch 'smoke done state=playing') { throw 'the match did not keep running' }
+          if ($text -match '(?m)^(error|rejection|smoke step failed)') { throw 'the page reported errors' }
+
+      - name: Keep the test run's log and screenshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: DeadEndDepot-windows-test
+          path: smoke/
+          if-no-files-found: ignore
+
+      - name: Keep the exes as downloads on this run
+        uses: actions/upload-artifact@v4
+        with:
+          name: DeadEndDepot-windows
+          path: |
+            windows/dist/DeadEndDepot.exe
+            windows/dist/DeadEndDepot-Setup.exe
+
+      - name: Save them to the branch
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add windows/dist/DeadEndDepot.exe windows/dist/DeadEndDepot-Setup.exe
+          git diff --cached --quiet && exit 0
+          git commit -m "Build the Windows app (exe and installer) [skip ci]"
+          for i in 1 2 3; do git pull --rebase origin "${GITHUB_REF_NAME}" && git push origin "HEAD:${GITHUB_REF_NAME}" && exit 0; sleep $((i * 5)); done
+          exit 1

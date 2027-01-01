@@ -1,0 +1,9 @@
+.sound-work/
+server/node_modules/
+ios/build/
+android/.cache/
+android/keystore/
+windows/build/
+windows/src-tauri/target/
+windows/src-tauri/icons/
+windows/src-tauri/gen/
