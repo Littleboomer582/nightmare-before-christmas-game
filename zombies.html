@@ -2122,6 +2122,42 @@ const GunSkin = (() => {
       for (let i = 0; i < 2600; i++) { const v = 150 + rand(0, 60) | 0; H.fillStyle = `rgb(${v},${v},${v})`; H.beginPath(); H.arc(rand(0, w), rand(0, h), rand(1, 2.2), 0, 7); H.fill(); }   // stipple
       for (let i = 0; i < 30; i++) { const x = rand(0, w), y = rand(0, h), a = rand(0, 6.28), len = rand(4, 16); line(H, x, y, len, a, 1, 'rgba(80,80,80,.7)'); line(R, x, y, len, a, 1, 'rgba(150,150,150,.8)'); }
     }, { normal: 3 }),
+    wood: zTexSet(512, 256, (g, w, h, H, R) => {   // walnut: dark streaks running the length, lighter figure, open pores, an oiled finish rubbed glossy by hands
+      g.fillStyle = '#4b2b19'; g.fillRect(0, 0, w, h);
+      R.fillStyle = '#727272'; R.fillRect(0, 0, w, h);
+      for (let i = 0; i < 16; i++) {
+        const y = rand(0, h), hh = rand(8, 36), dark = Math.random() < .55, c = dark ? [26, 12, 6, .3] : [120, 76, 44, .16];
+        for (const o of [-h, 0, h]) { const gr = g.createLinearGradient(0, y + o - hh, 0, y + o + hh); gr.addColorStop(0, `rgba(${c[0]},${c[1]},${c[2]},0)`); gr.addColorStop(.5, `rgba(${c[0]},${c[1]},${c[2]},${c[3]})`); gr.addColorStop(1, `rgba(${c[0]},${c[1]},${c[2]},0)`); g.fillStyle = gr; g.fillRect(0, y + o - hh, w, hh * 2); }
+      }
+      for (let i = 0; i < 120; i++) {   // grain lines, whole waves across the width so the tile repeats cleanly
+        const y0 = rand(0, h), k = 1 + (Math.random() * 3 | 0), amp = rand(1.5, 7), ph = rand(0, 6.28), dark = Math.random() < .65, lw = rand(.6, 2.4);
+        const col = dark ? `rgba(28,14,6,${rand(.18, .5).toFixed(2)})` : `rgba(128,84,50,${rand(.1, .24).toFixed(2)})`;
+        for (const o of [-h, 0, h]) {
+          g.strokeStyle = col; g.lineWidth = lw; H.strokeStyle = dark ? 'rgba(70,70,70,.5)' : 'rgba(165,165,165,.35)'; H.lineWidth = lw * .8;
+          for (const c of [g, H]) { c.beginPath(); for (let x = 0; x <= w; x += 8) { const y = y0 + o + Math.sin(x / w * 6.2832 * k + ph) * amp + Math.sin(x / w * 6.2832 * 7 + ph * 2) * .8; x ? c.lineTo(x, y) : c.moveTo(x, y); } c.stroke(); }
+        }
+      }
+      for (let i = 0; i < 3200; i++) { const x = rand(0, w), y = rand(0, h), l = rand(2, 7); g.fillStyle = 'rgba(25,12,5,.32)'; g.fillRect(x, y, l, 1); H.fillStyle = 'rgba(60,60,60,.55)'; H.fillRect(x, y, l, 1); }   // open pores
+      for (let i = 0; i < 6; i++) { const x = rand(0, w), y = rand(0, h), r = rand(30, 70), gr = R.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(50,50,50,.5)'); gr.addColorStop(1, 'rgba(50,50,50,0)'); R.fillStyle = gr; R.fillRect(x - r, y - r, r * 2, r * 2); }
+      for (let i = 0; i < 26; i++) { const x = rand(0, w), y = rand(0, h), a = rand(0, 6.28), len = rand(4, 20);   // dings and scuffs
+        g.strokeStyle = 'rgba(205,165,120,.22)'; g.lineWidth = 1; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len); g.stroke();
+        H.strokeStyle = 'rgba(60,60,60,.6)'; H.beginPath(); H.moveTo(x, y); H.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len); H.stroke(); }
+    }, { normal: 1.5 }),
+    checkwood: zTexSet(256, 256, (g, w, h, H, R) => {   // walnut grip panels, cut with diamond checkering
+      g.fillStyle = '#4a2a17'; g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 40; i++) { const y = rand(0, h); g.strokeStyle = `rgba(28,14,6,${rand(.15, .4).toFixed(2)})`; g.lineWidth = rand(.6, 2); g.beginPath(); g.moveTo(0, y); g.bezierCurveTo(w * .3, y + rand(-6, 6), w * .7, y + rand(-6, 6), w, y); g.stroke(); }
+      R.fillStyle = '#9a9a9a'; R.fillRect(0, 0, w, h); H.fillStyle = '#b4b4b4'; H.fillRect(0, 0, w, h);
+      H.strokeStyle = 'rgba(15,15,15,.95)'; H.lineWidth = 2; g.strokeStyle = 'rgba(20,10,4,.5)'; g.lineWidth = 1.4; R.strokeStyle = 'rgba(210,210,210,.9)'; R.lineWidth = 1.5;
+      for (let i = -w; i < w * 2; i += 8) for (const c of [H, g, R]) { c.beginPath(); c.moveTo(i, 0); c.lineTo(i + h * .5, h); c.stroke(); c.beginPath(); c.moveTo(i, h); c.lineTo(i + h * .5, 0); c.stroke(); }
+    }, { normal: 3 }),
+    case: zTexSet(256, 256, (g, w, h, H, R) => {   // case-hardened steel: mottled blues, purples and straw over grey
+      g.fillStyle = '#8d8f93'; g.fillRect(0, 0, w, h);
+      const cols = ['rgba(40,70,160,.4)', 'rgba(110,60,150,.32)', 'rgba(170,120,55,.5)', 'rgba(205,170,105,.45)', 'rgba(30,32,45,.45)', 'rgba(70,110,160,.35)', 'rgba(140,95,50,.45)'];
+      g.fillStyle = '#5d5953'; g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 140; i++) zBlobs(g, w, h, 1, pick(cols), .015, .08);
+      R.fillStyle = '#5c5c5c'; R.fillRect(0, 0, w, h); speckle(R, w, h, 1500, .15); speckle(H, w, h, 1500, .08);
+      for (let i = 0; i < 30; i++) { const x = rand(0, w), y = rand(0, h), a = rand(0, 6.28), len = rand(4, 20); line(H, x, y, len, a, 1, 'rgba(70,70,70,.8)'); line(g, x, y, len, a, 1, 'rgba(255,255,255,.25)'); }
+    }, { normal: 1.5 }),
   });
   const get = () => sets || (sets = make());
   return {
@@ -2136,17 +2172,698 @@ function gunUV(root, perM = 10) {   // box-map every part of a gun in the gun's 
   root.traverse(o => {
     if (!o.isMesh || o.geometry === SAW_GEO || !o.geometry.attributes.uv || !o.geometry.attributes.normal) return;
     m4.multiplyMatrices(inv, o.matrixWorld); nm.getNormalMatrix(m4);
+    const s = perM * (o.material.userData.uvs || 1);
     const P = o.geometry.attributes.position, N = o.geometry.attributes.normal, U = o.geometry.attributes.uv;
     for (let i = 0; i < P.count; i++) {
       p.fromBufferAttribute(P, i).applyMatrix4(m4); n.fromBufferAttribute(N, i).applyMatrix3(nm);
       const ax = Math.abs(n.x), ay = Math.abs(n.y), az = Math.abs(n.z);
-      if (ax >= ay && ax >= az) U.setXY(i, p.z * perM, p.y * perM);
-      else if (ay >= az) U.setXY(i, p.x * perM, p.z * perM);
-      else U.setXY(i, p.x * perM, p.y * perM);
+      if (ax >= ay && ax >= az) U.setXY(i, p.z * s, p.y * s);
+      else if (ay >= az) U.setXY(i, p.z * s, p.x * s);
+      else U.setXY(i, p.x * s, p.y * s);
     }
     U.needsUpdate = true;
   });
 }
+/* ---- The real guns: each one built to its own shape, at real size ----
+   Metres. f is distance forward of the grip (forward is -z), y is up, x is to the right. The origin
+   sits where the web of the shooting hand rests on top of the grip, so every gun fits the same hand.
+   When a gun is done its fixed parts are merged per material, so it draws in a handful of calls. */
+const GUN_MATS = {};
+function gunMat(name, up) {
+  const key = name + (up ? '+' : '');
+  if (GUN_MATS[key]) return GUN_MATS[key];
+  const glowE = up ? 0x16052a : 0x000000, S = (o, kind, r) => GunSkin.dress(pbr(o), kind, r);
+  const wood = col => { const m = new THREE.MeshPhysicalMaterial({ color: up ? 0xa070e8 : col, metalness: 0, clearcoat: .22, clearcoatRoughness: .5, envMapIntensity: .65 }); GunSkin.dress(m, 'wood', 1); m.userData.uvs = .32; return m; };
+  const make = {
+    steel: () => S({ color: up ? 0x3c1e5e : 0x2d2f33, emissive: glowE, metalness: .82, envMapIntensity: 1.35 }, 'metal', .95),   // phosphated steel
+    dark: () => S({ color: 0x1e1f22, metalness: .88, envMapIntensity: 1.25 }, 'metal', 1),                                      // barrels, pins
+    blued: () => S({ color: up ? 0x3a1c5c : 0x20242e, emissive: glowE, metalness: .9, envMapIntensity: 1.5 }, 'metal', .9),
+    alu: () => S({ color: up ? 0x44225f : 0x2b2d31, emissive: glowE, metalness: .62, envMapIntensity: 1.15 }, 'metal', 1.2),     // anodised aluminium
+    bright: () => S({ color: up ? 0xc0a0f0 : 0xb9bcc1, metalness: 1, envMapIntensity: 1.25 }, 'metal', .85),                        // stainless
+    poly: () => S({ color: up ? 0x2a1240 : 0x1d1e20, metalness: 0 }, 'poly', .95),
+    odg: () => S({ color: up ? 0x4a2070 : 0x4a4f3c, metalness: 0 }, 'poly', .95),
+    bakelite: () => S({ color: up ? 0x5a2a80 : 0x5e2818, metalness: 0, envMapIntensity: .7 }, 'poly', .55),
+    rubber: () => S({ color: 0x131313, metalness: 0 }, 'poly', 1.15),
+    walnut: () => wood(0xffffff),
+    laminate: () => wood(0xff9a80),
+    checker: () => GunSkin.dress(new THREE.MeshPhysicalMaterial({ color: up ? 0xa070e8 : 0xffffff, metalness: 0, clearcoat: .3, clearcoatRoughness: .5, envMapIntensity: .8 }), 'checkwood', 1),
+    case: () => S({ color: 0xc8c8c8, metalness: .85, envMapIntensity: 1.2 }, 'case', 1),                                           // case-hardened colours
+    brass: () => pbr({ color: 0xc9a23a, roughness: .28, metalness: 1 }),
+    copper: () => pbr({ color: 0xb86a3c, roughness: .32, metalness: 1 }),
+    hull: () => pbr({ color: up ? 0x6a2a8a : 0xa31e1e, roughness: .45 }),
+    lens: () => pbr({ color: 0x05070b, emissive: 0x0a0716, roughness: .04, metalness: 1, envMapIntensity: 2.8 }),
+    window: () => pbr({ color: 0xa8c8e0, roughness: .03, metalness: 0, transparent: true, opacity: .16, envMapIntensity: 1.8, depthWrite: false }),
+    bore: () => new THREE.MeshBasicMaterial({ color: 0x030303 }),
+    dot: () => new THREE.MeshBasicMaterial({ color: 0xff2a18 }),
+    glow: () => new THREE.MeshBasicMaterial({ color: 0xd36bff }),
+    white: () => pbr({ color: 0xe6e2d4, roughness: .45 }),
+  }[name];
+  return (GUN_MATS[key] = make());
+}
+function gunShape(pts, holes) {
+  const sh = new THREE.Shape(); sh.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) sh.lineTo(pts[i][0], pts[i][1]);
+  sh.closePath();
+  for (const hp of holes || []) { const h = new THREE.Path(); h.moveTo(hp[0][0], hp[0][1]); for (let i = 1; i < hp.length; i++) h.lineTo(hp[i][0], hp[i][1]); h.closePath(); sh.holes.push(h); }
+  return sh;
+}
+function gunExtrude(sh, depth, b, seg) {   // depth overall, bevel b on both faces (b already fits)
+  return new THREE.ExtrudeGeometry(sh, { depth: Math.max(.0004, depth - b * 2), bevelEnabled: b > 0, bevelThickness: b, bevelSize: b * .8, bevelSegments: seg, steps: 1, curveSegments: 8 });
+}
+const circPts = (cx, cy, r, n = 16) => Array.from({ length: n }, (_, i) => [cx + Math.cos(i / n * 6.2832) * r, cy + Math.sin(i / n * 6.2832) * r]);
+// a round section with n flutes cut into it (revolver cylinders, fluted barrels)
+function flutedPts(R, n, depth, hw, offset = 0) {
+  const pts = [], N = n * 12;
+  for (let i = 0; i < N; i++) {
+    const a = i / N * Math.PI * 2; let r = R;
+    for (let k = 0; k < n; k++) { const d = Math.atan2(Math.sin(a - offset - k / n * Math.PI * 2), Math.cos(a - offset - k / n * Math.PI * 2)), s = Math.abs(d) * R / hw; if (s < 1) r = Math.min(r, R - depth * Math.sqrt(1 - s * s)); }
+    pts.push([Math.cos(a) * r, Math.sin(a) * r]);
+  }
+  return pts;
+}
+function gunKit(def, up) {
+  const g = new THREE.Group(), parts = {}, cyc = [];
+  let into = g;
+  const put = (geo, m, x, y, f, o = {}) => {
+    const mesh = new THREE.Mesh(geo, typeof m === 'string' ? gunMat(m, up) : m);
+    mesh.position.set(x, y, -f); mesh.rotation.set(o.rx || 0, o.ry || 0, o.rz || 0);
+    const par = o.p || into; if (par !== g) mesh.position.sub(par.position);
+    par.add(mesh); return mesh;
+  };
+  const sectGeo = (pts, len, b, seg, holes) => { b = Math.min(b, len / 2.2); const geo = gunExtrude(gunShape(pts, holes), len, b, seg); geo.translate(0, 0, -len + b); return geo; };
+  const K = {
+    g, parts, cyc, up,
+    part(name, x, y, f) { const p = new THREE.Group(); p.position.set(x, y, -f); p.userData.rest = p.position.clone(); g.add(p); if (name) parts[name] = p; return p; },
+    inside(p, fn) { const was = into; into = p; fn(); into = was; return p; },
+    // a side silhouette, pts [[f, y]], extruded thick across x
+    side(pts, thick, m, x = 0, y = 0, f = 0, o = {}) {
+      const b = Math.min(o.b ?? .0025, thick / 2.2), geo = gunExtrude(gunShape(pts, o.holes), thick, b, o.seg ?? 1);
+      geo.translate(0, 0, -Math.max(.0004, thick - b * 2) / 2); geo.rotateY(Math.PI / 2);
+      return put(geo, m, x, y, f, o);
+    },
+    // a cross-section, pts [[x, y]], run forward from f0 to f1
+    sect(pts, f0, f1, m, x = 0, y = 0, o = {}) { return put(sectGeo(pts, f1 - f0, o.b ?? .0015, o.seg ?? 1, o.holes), m, x, y, f0, o); },
+    box(w, h, len, m, x, y, f, o = {}) {
+      const b = o.b ?? Math.min(.0012, w / 4, h / 4, len / 4), i = b * .8;
+      return K.side([[-len / 2 + i, -h / 2 + i], [len / 2 - i, -h / 2 + i], [len / 2 - i, h / 2 - i], [-len / 2 + i, h / 2 - i]], w, m, x, y, f, Object.assign({}, o, { b }));
+    },
+    // a cylinder along the bore line from f0 to f1 (o.r1: radius at the front)
+    tube(r, f0, f1, m, x = 0, y = 0, o = {}) {
+      const geo = new THREE.CylinderGeometry(o.r1 ?? r, r, f1 - f0, o.seg ?? 16, 1, !!o.open); geo.rotateX(-Math.PI / 2);
+      return put(geo, m, x, y, (f0 + f1) / 2, o);
+    },
+    // turned along the bore line: pro [[f, r]], rear to front (and back along the inside for a hollow muzzle)
+    lathe(pro, m, x = 0, y = 0, o = {}) {
+      const geo = new THREE.LatheGeometry(pro.map(([f, r]) => new THREE.Vector2(Math.max(r, 1e-4), f)), o.seg ?? 20); geo.rotateX(-Math.PI / 2);
+      return put(geo, m, x, y, 0, o);
+    },
+    pin(r, len, m, x, y, f, axis = 'x', seg = 10) {
+      const geo = new THREE.CylinderGeometry(r, r, len, seg); if (axis === 'x') geo.rotateZ(Math.PI / 2); else if (axis === 'z') geo.rotateX(Math.PI / 2);
+      return put(geo, m, x, y, f);
+    },
+    ball(r, m, x, y, f, sx = 1, sy = 1, sz = 1) { const geo = new THREE.SphereGeometry(r, 12, 8); geo.scale(sx, sy, sz); return put(geo, m, x, y, f); },
+    ring(R, t, m, x, y, f, o = {}) { return put(new THREE.TorusGeometry(R, t, o.rs ?? 6, o.seg ?? 20, o.arc ?? Math.PI * 2), m, x, y, f, o); },
+    rod(a, b, r, m, seg = 8) {   // between [x, y, f] points
+      const A = new V3(a[0], a[1], -a[2]), B = new V3(b[0], b[1], -b[2]);
+      const mesh = put(new THREE.CylinderGeometry(r, r, A.distanceTo(B), seg), m, (A.x + B.x) / 2, (A.y + B.y) / 2, -(A.z + B.z) / 2);
+      mesh.quaternion.setFromUnitVectors(new V3(0, 1, 0), B.clone().sub(A).normalize()); return mesh;
+    },
+    disc(r, m, x, y, f, face = 'f') {   // facing forward ('f'), back ('b'), left ('l') or right ('r')
+      const geo = new THREE.CircleGeometry(r, 16);
+      if (face === 'f') geo.rotateY(Math.PI); else if (face === 'l') geo.rotateY(-Math.PI / 2); else if (face === 'r') geo.rotateY(Math.PI / 2);
+      return put(geo, m, x, y, f);
+    },
+    // a hollow muzzle: the outside profile, then in and back down the bore, which goes dark
+    muzzle(pro, rb, depth, m, x = 0, y = 0) {
+      const fe = pro[pro.length - 1][0];
+      K.lathe(pro.concat([[fe, rb], [fe - depth, rb]]), m, x, y);
+      K.disc(rb, 'bore', x, y, fe - depth + .001);
+    },
+    // Picatinny rail, f0..f1. o.y: height of its base; o.rz turns it about the bore (cx, cy): 0 top, π/2 left, -π/2 right, π under
+    rail(f0, f1, m = 'alu', o = {}) {
+      const rz = o.rz || 0, cx = o.cx ?? 0, cy = o.cy ?? 0, d = (o.y ?? 0) - cy, at = h => [cx - Math.sin(rz) * (d + h), cy + Math.cos(rz) * (d + h)];
+      const [bx, bY] = at(0), [tx, tY] = at(.0036);
+      put(sectGeo([[-.0078, 0], [.0078, 0], [.0078, .0038], [-.0078, .0038]], f1 - f0, .0006, 1), m, bx, bY, f0, { rz });
+      const tooth = sectGeo([[-.008, 0], [.008, 0], [.0106, .0022], [.0082, .0046], [-.0082, .0046], [-.0106, .0022]], .0052, .0005, 1);
+      for (let i = 0, n = Math.floor((f1 - f0 - .002) / .01); i < n; i++) put(tooth, m, tx, tY, f0 + .0015 + i * .01, { rz });
+      return (o.y ?? 0) + .0082;
+    },
+    grip(pts, m, thick = .03) { return K.side(pts, thick, m, 0, 0, 0, { b: .006, seg: 2 }); },
+    arGrip(m = 'poly') { return K.grip([[.016, -.028], [.012, -.058], [.017, -.07], [.01, -.084], [.002, -.12], [-.006, -.152], [-.022, -.16], [-.046, -.156], [-.05, -.14], [-.042, -.09], [-.034, -.045], [-.03, -.028]], m); },
+    guard(f0, f1, y, d, m, t = .0065) {   // a trigger guard loop from f0 (rear) to f1 (front), hanging d below y
+      const o = [[f0, y], [f1, y], [f1, y - d + .007], [f1 - .009, y - d], [f0 + .004, y - d], [f0, y - d + .005]];
+      const h = [[f0 + t * .5, y - .002], [f1 - t, y - .002], [f1 - t, y - d + t + .004], [f1 - t - .006, y - d + t], [f0 + t * .5, y - d + t]];
+      return K.side(o, .009, m, 0, 0, 0, { holes: [h], b: .0015 });
+    },
+    trigger(f, y, m = 'steel') { return K.side([[f - .002, y], [f + .004, y], [f + .003, y - .007], [f - .002, y - .014], [f - .006, y - .016], [f - .003, y - .009]], .0055, m, 0, 0, 0, { b: .001 }); },
+    // a curved box magazine hanging from (f, y) into part p. o: R bend radius, len, w (half, front to back), grow, t, m, rib
+    curvedMag(p, f, y, o) {
+      const R = o.R, n = 12, th = o.len / R, fr = [], bk = [], P = a => [f + R - R * Math.cos(a), y - R * Math.sin(a)];
+      for (let i = 0; i <= n; i++) {
+        const a = th * i / n, [cx, cy] = P(a), w = o.w + (o.grow || 0) * i / n;
+        fr.push([cx + Math.cos(a) * w, cy + Math.sin(a) * w]); bk.push([cx - Math.cos(a) * w, cy - Math.sin(a) * w]);
+      }
+      K.side(fr.concat(bk.reverse()), o.t, o.m, 0, 0, 0, { p, b: .0022 });
+      if (o.rib) {   // a pressed rib down each side
+        const rf = [], rb = [];
+        for (let i = 1; i < n; i++) { const a = th * i / n, [cx, cy] = P(a), w = o.rib, off = o.ribOff || 0; rf.push([cx + Math.cos(a) * (off + w), cy + Math.sin(a) * (off + w)]); rb.push([cx + Math.cos(a) * (off - w), cy + Math.sin(a) * (off - w)]); }
+        K.side(rf.concat(rb.reverse()), o.t + .003, o.m, 0, 0, 0, { p, b: .0012 });
+      }
+      const [ex, ey] = P(th), w = o.w + (o.grow || 0);
+      K.box(o.t + .003, .008, w * 2 + .006, o.plate || o.m, 0, ey - Math.cos(th) * .003, ex + Math.sin(th) * .003, { p, rx: th });   // floor plate
+    },
+    boxMag(p, f, y, o) {   // a straight box magazine: o.len (down), w (half), t, m, lean (forward at the bottom), ribs
+      const l = o.lean || 0;
+      K.side([[f - o.w, y + .004], [f + o.w, y + .004], [f + o.w + l, y - o.len], [f - o.w + l, y - o.len]], o.t, o.m, 0, 0, 0, { p, b: .0022 });
+      for (const r of o.ribs || []) K.side([[f + r - .003, y - .012], [f + r + .003, y - .012], [f + r + .003 + l * .9, y - o.len + .012], [f + r - .003 + l * .9, y - o.len + .012]], o.t + .003, o.m, 0, 0, 0, { p, b: .001 });
+      K.box(o.t + .004, .009, o.w * 2 + .008, o.plate || o.m, 0, y - o.len - .002, f + l, { p });
+    },
+    cartridge(x, y, f, r, len, m = 'brass', tip = 'copper') {   // a round, pointing forward
+      K.tube(r, f - len, f, m, x, y, { seg: 10 }); K.lathe([[f, r * .82], [f + len * .28, r * .55], [f + len * .45, .0004]], tip, x, y, { seg: 10 });
+    },
+    // a rifle scope: 30 mm tube, ocular and objective bells, turrets, coated lenses; o.rings: where it is clamped, o.base: rail top
+    scope(f0, f1, y, o = {}) {
+      const rO = o.obj ?? .026, m = o.m || 'alu', mid = (f0 + f1) / 2 - .01;
+      K.lathe([[f0, .0175], [f0 + .004, .0205], [f0 + .05, .0205], [f0 + .066, .016], [f0 + .076, .0152], [f1 - .09, .0152], [f1 - .06, rO - .002], [f1 - .004, rO], [f1, rO - .003], [f1, rO - .0045], [f1 - .01, rO - .0045]], m, 0, y, { seg: 28 });
+      K.lathe([[f0 - .004, .0145], [f0, .0175], [f0, .016], [f0 + .006, .016]], 'rubber', 0, y, { seg: 24 });   // eyepiece
+      K.disc(rO - .0045, 'lens', 0, y, f1 - .009); K.disc(.0158, 'lens', 0, y, f0 + .005, 'b');
+      K.box(.034, .034, .05, m, 0, y, mid, { b: .006 });                                                                  // turret saddle
+      K.pin(.0115, .016, m, 0, y + .024, mid, 'y', 16); K.pin(.012, .007, 'dark', 0, y + .034, mid, 'y', 24);          // elevation
+      K.pin(.0115, .016, m, .024, y, mid, 'x', 16); K.pin(.012, .007, 'dark', .034, y, mid, 'x', 24);                   // windage
+      K.pin(.012, .012, m, -.022, y, mid, 'x', 16);                                                                     // parallax
+      for (const fr of o.rings || []) { K.ring(.0168, .003, 'steel', 0, y, fr, { rs: 6, seg: 24 }); K.box(.022, y - .016 - o.base, .016, 'steel', 0, (y - .016 + o.base) / 2, fr); K.box(.028, .008, .02, 'steel', 0, o.base + .004, fr); }
+    },
+    // a tube red dot: see-through lenses and a lit aiming dot, on a mount from the rail (base) up to the axis y
+    redDot(f0, y, base) {
+      const L = .075, f1 = f0 + L, R = .02;
+      K.lathe([[f0, R - .002], [f0, R + .0016], [f1, R + .0016], [f1 + .012, R + .003], [f1 + .012, R + .0016], [f1 + .001, R], [f0 + .002, R - .002]], 'alu', 0, y, { seg: 28 });
+      K.disc(R - .0015, 'window', 0, y, f0 + .003, 'b'); K.disc(R, 'window', 0, y, f1 - .004);
+      K.ball(.0014, 'dot', 0, y, f0 + .045);
+      K.box(.018, y - R - base + .002, .04, 'alu', 0, (y - R + base) / 2, f0 + L / 2);
+      K.box(.03, .008, .046, 'alu', 0, base + .004, f0 + L / 2);
+      K.pin(.008, .01, 'alu', 0, y + R + .004, f0 + .035, 'y', 14); K.pin(.008, .01, 'alu', R + .004, y, f0 + .035, 'x', 14);
+      return y;
+    },
+    // an open holographic sight: a hooded window with a lit ring-and-dot reticle; returns the sight line
+    holo(f0, base) {
+      const L = .09, fr = [[-.02, 0], [.02, 0], [.02, .036], [-.02, .036]], hole = [[-.0165, .004], [.0165, .004], [.0165, .032], [-.0165, .032]], c = base + .012 + .018;
+      K.box(.034, .014, L, 'alu', 0, base + .007, f0 + L / 2);
+      K.sect(fr, f0 + L - .012, f0 + L, 'alu', 0, base + .012, { holes: [hole] }); K.sect(fr, f0 + .014, f0 + .024, 'alu', 0, base + .012, { holes: [hole] });
+      K.box(.04, .004, L - .024, 'alu', 0, base + .046, f0 + L / 2 + .006);
+      put(new THREE.PlaneGeometry(.033, .028), 'window', 0, c, f0 + .019);
+      K.ring(.0062, .00035, 'dot', 0, c, f0 + .02, { rs: 4, seg: 32 }); K.ball(.0007, 'dot', 0, c, f0 + .02);
+      for (const bf of [.03, .045, .06]) K.box(.006, .005, .008, 'rubber', .018, base + .008, f0 + bf);
+      return c;
+    },
+    bipod(f, y, back, spread = .011) {   // folded back (or forward, back < 0) under the barrel
+      K.box(.03, .012, .022, 'steel', 0, y, f);
+      for (const s of [-1, 1]) { K.rod([s * spread, y - .004, f], [s * (spread + .002), y - .012, f - back], .0042, 'steel'); K.box(.01, .008, .02, 'rubber', s * (spread + .002), y - .014, f - back - Math.sign(back) * .008); }
+    },
+    accent(f0, f1, y, hw) { if (up) for (const s of [-1, 1]) K.box(.002, .006, f1 - f0, 'glow', s * hw, y, (f0 + f1) / 2); },
+    // o: muzzle [x, y, f], sightY, eye (how far behind the grip the eye sits when aiming; a cheek on the stock), left [x, y, f] (support hand)
+    done(o) {
+      g.userData = { muzzle: new V3(o.muzzle[0], o.muzzle[1], -o.muzzle[2]), parts, cyc, style: reloadStyle(def), sightY: o.sightY, eye: o.eye, clip: o.clip,
+        left: o.left ? new V3(o.left[0], o.left[1], -o.left[2]) : null, boltAction: !!o.boltAction, pumpCycle: !!o.pump };
+      gunMerge(g, [...Object.values(parts), ...cyc.map(c => c.o)]);
+      gunUV(g);
+      return g;
+    },
+  };
+  return K;
+}
+// merge each group's fixed meshes that share a material into one
+function gunMerge(root, groups) {
+  root.updateMatrixWorld(true);
+  for (const par of [root, ...new Set(groups)]) {
+    const byMat = new Map();
+    for (const o of par.children) if (o.isMesh) { if (!byMat.has(o.material)) byMat.set(o.material, []); byMat.get(o.material).push(o); }
+    for (const [m, list] of byMat) {
+      if (list.length < 2) continue;
+      const geo = mergeGeometries(list.map(o => ({ geo: o.geometry, matrix: o.matrix })));
+      for (const o of list) par.remove(o);
+      par.add(new THREE.Mesh(geo, m));
+    }
+  }
+}
+// a walnut sporting stock: comb sloping to the heel, a slim wrist curving down into a pistol grip under the hand
+const SPORT_STOCK = [[-.03, .024], [-.042, .018], [-.06, .009], [-.09, .003], [-.14, -.001], [-.22, -.006], [-.3, -.01], [-.328, -.011], [-.336, -.06], [-.34, -.128], [-.325, -.13], [-.26, -.11],
+  [-.19, -.09], [-.13, -.075], [-.095, -.07], [-.08, -.08], [-.072, -.1], [-.066, -.118], [-.058, -.127], [-.044, -.129], [-.03, -.122], [-.022, -.1], [-.012, -.07], [-.004, -.046], [0, -.036], [-.03, -.032]];
+const GUN_MODELS = {
+  m1911(K) {   // .45 service pistol: flat-topped slide, checkered walnut grips, spur hammer, grip safety
+    const slide = K.part(null, 0, 0, 0); K.cyc.push({ o: slide, dz: .032, lock: true });
+    K.inside(slide, () => {
+      K.side([[-.02, -.004], [.188, -.004], [.188, .024], [-.017, .024], [-.02, .02]], .0235, 'blued', 0, 0, 0, { b: .0025, seg: 2 });
+      for (let i = 0; i < 11; i++) K.box(.0242, .018, .0011, 'blued', 0, .009, -.016 + i * .0026, { b: .0003 });   // rear serrations
+      K.box(.0006, .012, .036, 'bore', .0119, .0125, .08);                                                             // ejection port
+      K.muzzle([[.186, .0086], [.191, .0086], [.191, .0058]], .0046, .012, 'dark', 0, .0115);                         // bushing, barrel
+      K.lathe([[.186, .0046], [.191, .0046]], 'dark', 0, -.0005);                                                     // recoil spring plug
+      K.side([[.171, .024], [.182, .024], [.181, .0305], [.176, .0305]], .003, 'blued');                              // front blade
+      for (const s of [-1, 1]) K.box(.005, .0065, .009, 'blued', s * .0053, .0272, -.009);                             // rear notch
+    });
+    K.side([[-.03, -.004], [.14, -.004], [.14, -.016], [-.03, -.016]], .022, 'blued', 0, 0, 0, { b: .002 });           // frame, dust cover
+    K.side([[-.03, -.004], [-.03, -.016], [-.048, -.023], [-.052, -.018], [-.042, -.008]], .021, 'blued');              // grip safety tang
+    K.guard(.004, .064, -.016, .026, 'blued', .005);
+    K.side([[.024, -.016], [.031, -.016], [.031, -.031], [.025, -.032]], .007, 'steel', 0, 0, 0, { b: .001 });          // trigger
+    K.side([[.009, -.016], [-.031, -.016], [-.052, -.14], [-.014, -.142]], .021, 'blued', 0, 0, 0, { b: .002 });       // grip frame
+    for (const s of [-1, 1]) {
+      K.side([[.004, -.024], [-.028, -.024], [-.046, -.128], [-.013, -.13]], .006, 'checker', s * .0125, 0, 0, { b: .0015 });   // grip panels
+      for (const y of [-.034, -.118]) K.pin(.0028, .002, 'dark', s * .0157, y, y < -.1 ? -.032 : -.012, 'x');
+    }
+    K.side([[-.022, .008], [-.03, .02], [-.037, .023], [-.036, .017], [-.027, .004]], .008, 'blued');                   // hammer
+    K.side([[-.021, -.004], [-.004, -.003], [.0, .002], [-.018, .003]], .003, 'blued', -.0122);                         // thumb safety
+    K.side([[.058, -.006], [.08, -.006], [.08, -.001], [.06, .0]], .003, 'blued', -.0122);                              // slide stop
+    K.pin(.0035, .003, 'dark', -.0115, -.021, .006, 'x');                                                               // magazine release
+    const mg = K.part('mag', 0, -.142, -.033);
+    K.side([[-.016, .004], [.016, .004], [.039, .112], [.007, .112]], .017, 'steel', 0, -.142, -.033, { p: mg });
+    K.box(.022, .006, .036, 'steel', 0, -.141, -.033, { p: mg });
+    K.accent(-.01, .17, .018, .0119);
+    return K.done({ muzzle: [0, .0115, .193], sightY: .0305 });
+  },
+  python(K) {   // six-inch .357 revolver: ventilated rib, full underlug, fluted cylinder, target grips
+    K.side([[-.016, -.02], [.02, -.02], [.02, .034], [-.004, .034], [-.018, .022]], .026, 'bright', 0, 0, 0, { b: .004, seg: 2 });   // frame, recoil shield
+    K.box(.018, .0085, .046, 'bright', 0, .0298, .041);                                                                 // top strap
+    K.side([[.062, -.016], [.08, -.012], [.08, .034], [.062, .034]], .024, 'bright', 0, 0, 0, { b: .003 });           // barrel shank
+    K.box(.02, .006, .046, 'bright', 0, -.017, .041);                                                                   // crane
+    K.guard(.0, .062, -.018, .028, 'bright', .0055);
+    K.trigger(.03, -.02, 'bright');
+    K.side([[-.004, .02], [-.012, .036], [-.026, .043], [-.029, .038], [-.017, .028], [-.012, .014]], .008, 'dark');     // hammer spur
+    K.grip([[.014, -.018], [.004, -.05], [.009, -.062], [.001, -.078], [.005, -.09], [-.005, -.108], [-.012, -.132], [-.03, -.141], [-.05, -.133], [-.054, -.1], [-.046, -.06], [-.034, -.03], [-.018, -.016]], 'checker', .036);
+    for (const s of [-1, 1]) K.pin(.0055, .002, 'brass', s * .018, -.046, -.014, 'x', 16);                              // medallions
+    K.box(.004, .006, .012, 'bright', -.013, .014, .008);                                                               // cylinder latch
+    const cyl = K.part('cyl', 0, .0055, .041);                                                                          // the cylinder: swings out to load
+    K.inside(cyl, () => {
+      const ch = Array.from({ length: 6 }, (_, k) => circPts(Math.cos(Math.PI / 2 + k * Math.PI / 3) * .0125, Math.sin(Math.PI / 2 + k * Math.PI / 3) * .0125, .0046, 14));
+      K.sect(circPts(0, 0, .0195, 40), .02, .027, 'bright', 0, .0055);
+      K.sect(flutedPts(.0195, 6, .0036, .0046, Math.PI / 2 + Math.PI / 6), .027, .057, 'bright', 0, .0055, { b: .0008 });
+      K.sect(circPts(0, 0, .0195, 40), .057, .062, 'bright', 0, .0055, { holes: ch, b: .0006 });
+      for (let k = 0; k < 6; k++) { const a = Math.PI / 2 + k * Math.PI / 3; K.lathe([[.052, .0044], [.056, .0042], [.059, .0024], [.0602, .0004]], 'copper', Math.cos(a) * .0125, .0055 + Math.sin(a) * .0125, { seg: 10 }); }
+      K.pin(.0032, .008, 'bright', 0, .0055, .064, 'z');
+    });
+    // barrel: underlug, ventilated rib, ramp front sight
+    K.muzzle([[.078, .0088], [.228, .0088], [.229, .0075]], .0046, .02, 'bright', 0, .018);
+    K.side([[.078, .012], [.229, .012], [.229, -.004], [.222, -.0088], [.09, -.0088], [.08, -.004]], .0145, 'bright', 0, 0, 0, { b: .004, seg: 2 });
+    K.box(.0092, .0034, .148, 'bright', 0, .0336, .154);
+    for (let i = 0; i < 8; i++) K.box(.0086, .0062, .007, 'bright', 0, .0287, .083 + i * .0205);
+    K.side([[.204, .0352], [.226, .0352], [.226, .044], [.22, .044]], .0032, 'bright');
+    K.box(.012, .006, .014, 'dark', 0, .0372, .002); for (const s of [-1, 1]) K.box(.004, .004, .008, 'dark', s * .004, .0425, -.002);
+    K.accent(.085, .22, .018, .0093);
+    return K.done({ muzzle: [0, .018, .23], sightY: .044 });
+  },
+  mp5(K) {   // 9 mm roller-delayed SMG: round stamped receiver, cocking tube, hooded front sight, drum rear sight, retractable stock
+    const arc = [], R = .021; for (let i = 0; i <= 12; i++) { const a = i / 12 * Math.PI; arc.push([Math.cos(a) * R, .014 + Math.sin(a) * R]); }
+    K.sect([[R, -.022], ...arc, [-R, -.022]], -.085, .158, 'steel', 0, 0, { b: .002 });
+    K.box(.044, .036, .008, 'dark', 0, .004, -.088);                                                                    // end cap
+    for (const s of [-1, 1]) K.box(.0016, .005, .2, 'steel', s * .0215, -.002, .03);                                    // pressed ribs
+    K.tube(.0115, .158, .3, 'steel', 0, .026);                                                                          // cocking tube
+    K.box(.0008, .016, .046, 'bore', .0213, .013, .053);                                                                // ejection port
+    K.lathe([[.29, .0088], [.333, .0088]], 'dark', 0, .012); K.muzzle([[.318, .0098], [.334, .0098], [.336, .0084]], .0048, .012, 'dark', 0, .012);
+    for (let k = 0; k < 3; k++) { const a = k * 2.094 + .5; K.box(.004, .004, .008, 'dark', Math.cos(a) * .0095, .012 + Math.sin(a) * .0095, .31, { rz: a }); }   // barrel lugs
+    const hg = []; for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2; hg.push([Math.cos(a) * .0225, -.003 + Math.sin(a) * .0235]); }
+    K.sect(hg, .162, .285, 'poly', 0, 0, { b: .002 }); K.sect(hg.map(([x, y]) => [x * 1.08, y * 1.08 - .0002]), .282, .29, 'poly', 0, 0);
+    for (const y of [-.014, -.004, .006]) for (const s of [-1, 1]) K.box(.001, .002, .1, 'dark', s * .0222, y, .222);  // grip grooves
+    K.box(.02, .034, .014, 'steel', 0, .024, .298);                                                                     // front sight clamp
+    K.ring(.011, .0026, 'steel', 0, .062, .298, { seg: 24 }); K.box(.0024, .012, .003, 'steel', 0, .0585, .299);
+    K.box(.018, .014, .022, 'steel', 0, .04, -.065); K.pin(.0105, .02, 'steel', 0, .058, -.065, 'x', 18);                // drum rear sight
+    K.ring(.0022, .001, 'bore', 0, .065, -.055, { rs: 4, seg: 12 });
+    K.box(.028, .02, .06, 'steel', 0, -.031, .052);                                                                     // magazine well
+    const hand = K.part('handle', -.013, .028, .245);
+    K.inside(hand, () => { K.rod([-.012, .028, .245], [-.034, .03, .262], .0035, 'steel'); K.ball(.0062, 'poly', -.036, .03, .264); });
+    K.side([[-.066, -.02], [.042, -.02], [.042, -.036], [.036, -.057], [.004, -.057], [.002, -.05], [-.008, -.1], [-.018, -.158], [-.06, -.157], [-.05, -.1], [-.04, -.05], [-.066, -.036]], .034, 'poly', 0, 0, 0, { b: .005, seg: 2,
+      holes: [[[.034, -.03], [.008, -.03], [.008, -.05], [.03, -.05]]] });                                              // trigger housing and grip
+    K.trigger(.024, -.03, 'dark');
+    K.box(.003, .005, .02, 'steel', -.018, -.028, -.012, { rz: 0 }); K.pin(.004, .003, 'steel', -.0178, -.028, -.022, 'x');   // selector
+    for (const f of [-.05, .03]) K.pin(.0028, .046, 'dark', 0, -.013, f, 'x');                                         // push pins
+    for (const s of [-1, 1]) K.box(.005, .01, .215, 'steel', s * .0195, .012, -.195);                                  // stock struts
+    K.side([[-.292, .036], [-.306, .036], [-.312, -.06], [-.302, -.086], [-.288, -.084], [-.293, -.02]], .046, 'poly', 0, 0, 0, { b: .005, seg: 2 });
+    K.side([[-.306, .034], [-.312, .034], [-.317, -.058], [-.308, -.084], [-.302, -.084], [-.31, -.058]], .044, 'rubber');
+    const mg = K.part('mag', 0, -.04, .052);
+    K.curvedMag(mg, .052, -.04, { R: .42, len: .18, w: .0145, grow: .003, t: .022, m: 'steel', rib: .003, ribOff: -.008 });
+    K.accent(-.08, .15, .0, .0216);
+    return K.done({ muzzle: [0, .012, .336], eye: -.17, sightY: .065, left: [-.004, -.052, .225] });
+  },
+  ak74u(K) {   // short 5.45 mm carbine: stamped receiver, laminated wood, conical muzzle booster, folding skeleton stock
+    K.side([[-.07, -.03], [.165, -.03], [.165, .02], [-.07, .02]], .034, 'steel', 0, 0, 0, { b: .002, seg: 2 });
+    const arc = []; for (let i = 0; i <= 12; i++) { const a = i / 12 * Math.PI; arc.push([Math.cos(a) * .0172, .026 + Math.sin(a) * .0172]); }
+    K.sect([[.0172, .016], ...arc, [-.0172, .016]], -.068, .142, 'steel', 0, 0, { b: .0015 });                          // dust cover
+    for (let i = 0; i < 3; i++) K.box(.0348, .0015, .008, 'steel', 0, .0425, .01 + i * .04);                             // its stiffening ribs
+    K.box(.008, .008, .008, 'steel', 0, .03, -.073);                                                                    // cover latch
+    K.box(.032, .048, .024, 'steel', 0, -.004, .154);                                                                   // front trunnion
+    K.box(.024, .01, .026, 'steel', 0, .047, .15); for (const s of [-1, 1]) K.box(.006, .012, .005, 'steel', s * .0065, .054, .14);   // rear sight
+    for (const [f, y] of [[-.055, -.02], [-.035, -.022], [.125, -.022], [.125, .002], [.142, -.012], [-.055, .004]]) for (const s of [-1, 1]) K.ball(.0022, 'steel', s * .0172, y, f, .5, 1, 1);   // rivets
+    K.side([[.165, .02], [.275, .02], [.275, -.012], [.262, -.02], [.18, -.022], [.165, -.03]], .044, 'laminate', 0, 0, 0, { b: .006, seg: 2 });   // lower handguard
+    const top = []; for (let i = 0; i <= 10; i++) { const a = i / 10 * Math.PI; top.push([Math.cos(a) * .016, .034 + Math.sin(a) * .013]); }
+    K.sect([[.016, .021], ...top, [-.016, .021]], .17, .264, 'laminate', 0, 0, { b: .002 });                           // upper handguard over the gas tube
+    K.tube(.0085, .264, .286, 'steel', 0, .034);
+    K.lathe([[.27, .0088], [.345, .0088]], 'dark', 0, .014);
+    K.box(.024, .03, .03, 'steel', 0, .022, .296); K.side([[.285, .036], [.306, .036], [.303, .05], [.289, .05]], .02, 'steel');   // gas block, sight tower
+    for (const s of [-1, 1]) K.box(.0025, .016, .01, 'steel', s * .0075, .057, .296); K.box(.0025, .012, .003, 'steel', 0, .054, .297);
+    K.muzzle([[.343, .011], [.35, .0166], [.39, .0166], [.405, .014], [.412, .0115], [.415, .0108]], .0062, .02, 'steel', 0, .014);   // booster
+    K.grip([[.012, -.03], [.006, -.06], [-.004, -.12], [-.012, -.152], [-.03, -.158], [-.049, -.15], [-.045, -.1], [-.032, -.03]], 'bakelite', .032);
+    K.guard(.0, .064, -.03, .026, 'steel', .006); K.trigger(.026, -.03); K.box(.012, .008, .006, 'steel', 0, -.036, .066);
+    K.side([[-.055, .012], [.085, .016], [.085, .022], [.07, .024], [-.05, .02], [-.058, .016]], .0025, 'steel', .0186);   // selector lever
+    const hand = K.part('handle', .02, .012, .11); K.cyc.push({ o: hand, dz: .05, part: true });
+    K.inside(hand, () => { K.box(.012, .008, .012, 'steel', .022, .012, .11); K.ball(.0058, 'steel', .032, .012, .11); });
+    K.side([[-.07, .024], [-.44, .02], [-.445, -.08], [-.43, -.085], [-.07, -.02]], .014, 'steel', 0, 0, 0,
+      { b: .002, holes: [[[-.09, .012], [-.425, .01], [-.428, -.07], [-.09, -.012]]] });                                   // skeleton stock
+    K.side([[-.43, .024], [-.448, .024], [-.452, -.088], [-.434, -.088]], .036, 'steel', 0, 0, 0, { b: .003, seg: 2 });
+    K.box(.036, .05, .02, 'steel', 0, -.002, -.076);
+    const mg = K.part('mag', 0, -.03, .095);
+    K.curvedMag(mg, .095, -.03, { R: .3, len: .19, w: .033, grow: .004, t: .024, m: 'bakelite', rib: .004, ribOff: -.022 });
+    K.accent(-.06, .13, .0, .0175);
+    return K.done({ muzzle: [0, .014, .416], eye: -.15, sightY: .06, left: [-.005, -.048, .225] });
+  },
+  skorpion(K) {   // modern compact 9 mm SMG: angular polymer, full-length top rail, folding stock
+    K.sect([[-.018, 0], [.018, 0], [.018, .03], [.014, .036], [-.014, .036], [-.018, .03]], -.09, .2, 'alu', 0, -.012, { b: .0015 });
+    const top = K.rail(-.088, .198, 'alu', { y: .024 });
+    K.side([[-.078, -.012], [.095, -.012], [.095, -.05], [.045, -.05], [.045, -.03], [-.078, -.03]], .036, 'poly', 0, 0, 0, { b: .003, seg: 2 });
+    K.side([[.045, -.03], [.045, -.064], [.036, -.07], [.002, -.07], [.002, -.03]], .012, 'poly', 0, 0, 0, { b: .002, holes: [[[.038, -.034], [.038, -.06], [.032, -.064], [.008, -.064], [.008, -.034]]] });
+    K.grip([[.008, -.03], [.002, -.07], [-.008, -.15], [-.026, -.158], [-.052, -.152], [-.046, -.1], [-.034, -.03]], 'poly', .032);
+    K.trigger(.026, -.03, 'dark');
+    K.sect([[-.019, -.022], [.019, -.022], [.019, .012], [-.019, .012]], .198, .262, 'poly', 0, 0, { b: .003, seg: 2 });
+    K.rail(.205, .255, 'alu', { y: -.022, cy: -.022, rz: Math.PI });
+    K.lathe([[.262, .0076], [.3, .0076]], 'dark', 0, .006); K.muzzle([[.298, .0088], [.314, .0088], [.316, .0076]], .0048, .012, 'dark', 0, .006);
+    K.box(.0008, .012, .04, 'bore', .0182, .004, .07);
+    const hand = K.part('handle', -.02, .01, .17); K.inside(hand, () => K.box(.018, .008, .013, 'poly', -.028, .01, .17));
+    K.box(.003, .006, .02, 'steel', -.0185, -.022, -.03);
+    K.side([[-.09, .02], [-.31, .018], [-.33, .01], [-.335, -.075], [-.32, -.085], [-.29, -.08], [-.09, -.03]], .02, 'poly', 0, 0, 0,
+      { b: .003, seg: 2, holes: [[[-.11, .006], [-.3, .004], [-.312, -.06], [-.11, -.018]]] });
+    K.side([[-.33, .014], [-.342, .014], [-.346, -.082], [-.334, -.088]], .034, 'rubber');
+    K.side([[-.086, top], [-.06, top], [-.064, top + .016], [-.08, top + .016]], .018, 'poly'); K.ring(.0045, .0016, 'steel', 0, .058, -.072, { seg: 16 });
+    K.side([[.162, top], [.186, top], [.183, top + .016], [.166, top + .016]], .018, 'poly'); K.box(.0025, .01, .003, 'steel', 0, .053, .176);
+    for (const s of [-1, 1]) K.box(.0025, .012, .012, 'poly', s * .0075, .054, .176);
+    const mg = K.part('mag', 0, -.05, .07);
+    K.curvedMag(mg, .07, -.05, { R: 1.2, len: .16, w: .021, grow: .002, t: .021, m: 'poly', rib: .003, ribOff: .0 });
+    K.accent(-.08, .18, .008, .0185);
+    return K.done({ muzzle: [0, .006, .317], eye: -.17, sightY: .058, left: [-.005, -.048, .228] });
+  },
+  m14(K) {   // 7.62 mm battle rifle: one-piece walnut stock, exposed bolt, aperture sight, flash suppressor with sight ears
+    K.grip([[.45, -.004], [.2, .0], [.17, -.004], [-.068, -.004], [-.08, .012], [-.15, .018], [-.3, .02], [-.43, .018], [-.436, -.05], [-.44, -.125], [-.425, -.128], [-.34, -.105],
+      [-.24, -.085], [-.15, -.072], [-.105, -.068], [-.088, -.08], [-.078, -.1], [-.07, -.117], [-.06, -.126], [-.046, -.128], [-.03, -.12], [-.02, -.095], [-.012, -.066], [-.006, -.046],
+      [.06, -.045], [.08, -.036], [.43, -.03], [.45, -.024]], 'walnut', .04);
+    K.side([[-.436, .018], [-.43, .018], [-.434, -.05], [-.438, -.128], [-.445, -.128], [-.442, -.05]], .042, 'steel', 0, 0, 0, { b: .002 });   // butt plate
+    K.side([[-.065, -.004], [.17, -.004], [.17, .026], [.02, .026], [-.02, .024], [-.065, .02]], .03, 'steel', 0, 0, 0, { b: .003, seg: 2 });
+    K.tube(.0075, -.022, .045, 'bright', 0, .024, { seg: 14 });                                                        // the bolt, on top
+    K.box(.022, .012, .022, 'steel', 0, .031, -.045);                                                                  // rear sight
+    K.box(.012, .018, .003, 'steel', 0, .05, -.047); K.ring(.0032, .0017, 'steel', 0, .058, -.045, { seg: 14 });
+    for (const s of [-1, 1]) K.box(.002, .02, .016, 'steel', s * .0085, .048, -.045);
+    K.pin(.0085, .008, 'steel', -.016, .038, -.045, 'x', 16); K.pin(.0075, .008, 'steel', .016, .034, -.045, 'x', 16);
+    const hg = []; for (let i = 0; i <= 10; i++) { const a = i / 10 * Math.PI; hg.push([Math.cos(a) * .015, .018 + Math.sin(a) * .013]); }
+    K.sect([[.015, .004], ...hg, [-.015, .004]], .175, .42, 'walnut', 0, 0, { b: .002 });                               // upper handguard
+    K.lathe([[.17, .0098], [.62, .0088]], 'dark', 0, .012);
+    K.tube(.009, .43, .52, 'steel', 0, -.01); K.box(.03, .042, .02, 'steel', 0, .0, .44); K.pin(.006, .012, 'steel', 0, -.01, .525, 'z');   // gas cylinder, front band
+    K.muzzle([[.618, .0098], [.622, .0128], [.688, .0128], [.692, .0115]], .0062, .03, 'steel', 0, .012);                // flash suppressor
+    for (const a of [.6, 1.6, 2.6, 3.6]) K.box(.0012, .0035, .034, 'bore', Math.cos(a) * .0129, .012 + Math.sin(a) * .0129, .662, { rz: a });
+    K.side([[.655, .022], [.675, .022], [.672, .052], [.666, .058], [.66, .058]], .004, 'steel');
+    for (const s of [-1, 1]) K.box(.0025, .032, .016, 'steel', s * .007, .04, .665);
+    K.guard(-.005, .065, -.042, .022, 'steel', .006); K.trigger(.03, -.045);
+    const hand = K.part('handle', .02, .012, .15); K.cyc.push({ o: hand, dz: .06, part: true });
+    K.inside(hand, () => { K.box(.014, .012, .018, 'steel', .026, .012, .15); K.box(.006, .008, .25, 'steel', .018, .006, .28); });
+    const mg = K.part('mag', 0, -.036, .11);
+    K.boxMag(mg, .11, -.036, { len: .125, w: .029, t: .024, m: 'steel', lean: .004, ribs: [-.012, .012] });
+    K.accent(-.06, .16, .01, .0152);
+    return K.done({ muzzle: [0, .012, .694], eye: -.15, sightY: .058, left: [-.005, -.056, .3] });
+  },
+  m16(K) {   // 5.56 mm rifle: aluminium receivers, carry handle sights, ribbed round handguard, A-frame front sight, birdcage
+    K.side([[-.075, -.002], [.19, -.002], [.19, -.016], [.155, -.02], [.152, -.056], [.078, -.056], [.076, -.03], [-.045, -.03], [-.075, -.02]], .032, 'alu', 0, 0, 0, { b: .003, seg: 2 });
+    K.box(.036, .008, .082, 'alu', 0, -.052, .116);                                                                    // magwell flare
+    K.side([[-.075, -.002], [.19, -.002], [.19, .03], [.175, .033], [-.06, .033], [-.075, .026]], .03, 'alu', 0, 0, 0, { b: .003, seg: 2 });
+    K.side([[-.066, .03], [.125, .03], [.125, .036], [.112, .07], [-.02, .07], [-.03, .075], [-.066, .075]], .018, 'alu', 0, 0, 0,
+      { b: .002, holes: [[[-.004, .036], [.104, .036], [.1, .062], [.0, .062]]] });                                     // carry handle
+    for (const s of [-1, 1]) K.box(.0025, .016, .014, 'alu', s * .008, .083, -.045);
+    K.box(.012, .012, .003, 'steel', 0, .083, -.045); K.ring(.0022, .0012, 'bore', 0, .086, -.0434, { rs: 4, seg: 12 });
+    K.pin(.007, .008, 'steel', .012, .076, -.045, 'x', 16); K.pin(.009, .014, 'steel', 0, .07, -.028, 'x', 18);
+    const hand = K.part('handle', 0, .024, -.075);
+    K.inside(hand, () => { K.box(.01, .008, .03, 'alu', 0, .024, -.066); K.box(.036, .007, .009, 'alu', 0, .024, -.08); });
+    K.tube(.0065, -.045, -.018, 'steel', .021, .02); K.lathe([[-.05, .0048], [-.045, .0066]], 'steel', .021, .02);     // forward assist
+    K.box(.0012, .014, .05, 'steel', .0156, .016, .04); K.box(.006, .012, .012, 'alu', .017, .022, -.01);              // dust cover, brass deflector
+    K.box(.003, .016, .008, 'alu', -.017, -.008, .105);                                                                // bolt catch
+    K.side([[-.006, -.014], [.012, -.012], [.012, -.008], [-.006, -.01]], .003, 'steel', -.0172); K.pin(.0042, .003, 'steel', -.0175, -.012, .0, 'x');   // selector
+    K.pin(.0045, .004, 'steel', .018, -.014, .07, 'x');
+    for (const f of [.182, -.06]) K.pin(.0028, .034, 'dark', 0, -.006, f, 'x');
+    K.lathe([[.19, .0285], [.193, .031], [.205, .031], [.207, .027]], 'steel', 0, .01, { seg: 24 });                   // delta ring
+    const rib = []; for (let i = 0; i < 48; i++) { const a = i / 48 * Math.PI * 2, r = .0262 + .0016 * Math.max(0, Math.cos(a * 12)); rib.push([Math.cos(a) * r, Math.sin(a) * r]); }
+    K.sect(rib, .205, .5, 'poly', 0, .01, { b: .0015 });                                                                // ribbed handguard
+    K.lathe([[.498, .022], [.5, .0235], [.51, .0235], [.512, .011]], 'steel', 0, .01);
+    K.lathe([[.5, .0097], [.705, .0097]], 'dark', 0, .01);
+    K.side([[.517, -.006], [.56, -.006], [.56, .01], [.552, .018], [.548, .078], [.536, .078], [.53, .03], [.517, .018]], .016, 'steel', 0, 0, 0, { b: .002 });   // front sight base
+    for (const s of [-1, 1]) K.box(.0022, .02, .012, 'steel', s * .0075, .084, .542); K.box(.0024, .012, .0028, 'steel', 0, .08, .542);
+    K.box(.008, .012, .016, 'steel', 0, -.012, .54); K.ring(.009, .0014, 'steel', 0, -.025, .552, { ry: Math.PI / 2 });
+    K.muzzle([[.705, .0097], [.707, .011], [.75, .011], [.757, .0104]], .0068, .03, 'dark', 0, .01);                     // birdcage
+    for (const a of [.7, 1.3, 1.85, 2.45]) K.box(.0015, .003, .03, 'bore', Math.cos(a) * .011, .01 + Math.sin(a) * .011, .734, { rz: a });
+    K.side([[-.075, .026], [-.33, .024], [-.34, .022], [-.345, -.085], [-.33, -.088], [-.08, -.03], [-.075, -.02]], .034, 'poly', 0, 0, 0, { b: .006, seg: 2 });
+    K.side([[-.34, .024], [-.352, .024], [-.356, -.088], [-.345, -.09]], .038, 'poly', 0, 0, 0, { b: .003 });
+    K.box(.001, .05, .03, 'bore', 0, -.03, -.354, { ry: 0 });
+    K.arGrip(); K.guard(.0, .076, -.03, .024, 'alu'); K.trigger(.03, -.03);
+    const mg = K.part('mag', 0, -.056, .116);
+    K.curvedMag(mg, .116, -.056, { R: .9, len: .18, w: .031, grow: .003, t: .0225, m: 'alu', rib: .003, ribOff: .014 });
+    K.accent(-.07, .18, .012, .0152);
+    return K.done({ muzzle: [0, .01, .758], eye: -.15, sightY: .086, left: [-.005, -.044, .36] });
+  },
+  galil(K) {   // 5.56 mm rifle on the AK pattern: milled receiver, wood handguard, tall sights, bipod, tubular folding stock
+    K.side([[-.075, -.032], [.175, -.032], [.175, .02], [-.075, .02]], .036, 'steel', 0, 0, 0, { b: .003, seg: 2 });
+    const arc = []; for (let i = 0; i <= 12; i++) { const a = i / 12 * Math.PI; arc.push([Math.cos(a) * .0178, .026 + Math.sin(a) * .0115]); }
+    K.sect([[.0178, .018], ...arc, [-.0178, .018]], -.08, .16, 'steel', 0, 0, { b: .0015 });
+    K.box(.02, .018, .016, 'steel', 0, .044, -.07); for (const s of [-1, 1]) K.box(.0025, .02, .012, 'steel', s * .0075, .058, -.07);
+    K.ring(.0028, .0013, 'bore', 0, .062, -.07, { rs: 4, seg: 12 });
+    K.side([[.175, .03], [.37, .03], [.37, -.01], [.36, -.022], [.19, -.026], [.175, -.03]], .046, 'walnut', 0, 0, 0, { b: .007, seg: 2 });
+    K.lathe([[.175, .0098], [.58, .0094]], 'dark', 0, .012); K.tube(.007, .37, .445, 'steel', 0, .034);
+    K.box(.024, .034, .028, 'steel', 0, .02, .455); K.side([[.448, .036], [.47, .036], [.468, .052], [.452, .052]], .018, 'steel');
+    for (const s of [-1, 1]) K.box(.0025, .024, .012, 'steel', s * .0078, .055, .46); K.box(.0025, .016, .003, 'steel', 0, .054, .46);
+    K.bipod(.446, -.008, .2);
+    K.muzzle([[.578, .0094], [.58, .0118], [.638, .0118], [.642, .011]], .0062, .03, 'steel', 0, .012);
+    for (let k = 0; k < 5; k++) { const a = .5 + k * .52; K.box(.0014, .003, .036, 'bore', Math.cos(a) * .0119, .012 + Math.sin(a) * .0119, .612, { rz: a }); }
+    K.grip([[.012, -.032], [.006, -.06], [.0, -.12], [-.01, -.152], [-.03, -.159], [-.05, -.15], [-.046, -.1], [-.032, -.032]], 'poly', .033);
+    K.guard(.0, .064, -.032, .024, 'steel', .006); K.trigger(.026, -.032);
+    K.side([[-.055, .012], [.09, .016], [.09, .022], [.075, .024], [-.05, .02], [-.058, .016]], .0025, 'steel', .0188);
+    K.box(.003, .006, .018, 'steel', -.019, -.022, -.012);
+    const hand = K.part('handle', .022, .006, .14); K.cyc.push({ o: hand, dz: .05, part: true });
+    K.inside(hand, () => { K.rod([.018, .006, .14], [.034, .012, .14], .003, 'steel'); K.rod([.034, .012, .14], [.036, .03, .137], .003, 'steel'); K.ball(.0048, 'steel', .036, .032, .137); });
+    for (const [a, b] of [[[0, .014, -.08], [0, .006, -.38]], [[0, -.026, -.08], [0, -.066, -.372]], [[0, .006, -.38], [0, -.072, -.374]]]) K.rod(a, b, .0075, 'steel', 10);
+    K.side([[-.37, .014], [-.386, .014], [-.39, -.09], [-.375, -.09]], .032, 'rubber', 0, 0, 0, { b: .003, seg: 2 });
+    K.box(.034, .052, .02, 'steel', 0, -.006, -.085);
+    const mg = K.part('mag', 0, -.032, .1);
+    K.curvedMag(mg, .1, -.032, { R: .5, len: .2, w: .034, grow: .003, t: .026, m: 'steel', rib: .006, ribOff: 0 });
+    K.accent(-.07, .16, .0, .0182);
+    return K.done({ muzzle: [0, .012, .642], eye: -.17, sightY: .062, left: [-.005, -.054, .29] });
+  },
+  fal(K) {   // 7.62 mm battle rifle: tall receiver, wood furniture, gas regulator, long slotted flash hider
+    K.side([[-.07, -.004], [.19, -.004], [.19, -.018], [.15, -.022], [.148, -.04], [.065, -.04], [.06, -.03], [-.04, -.03], [-.07, -.018]], .034, 'steel', 0, 0, 0, { b: .003, seg: 2 });
+    K.side([[-.07, -.004], [.2, -.004], [.2, .03], [.18, .034], [-.05, .034], [-.07, .028]], .032, 'steel', 0, 0, 0, { b: .003, seg: 2 });
+    K.box(.03, .003, .2, 'dark', 0, .035, .06);                                                                         // top cover
+    K.box(.018, .014, .022, 'steel', 0, .04, -.055); K.side([[-.06, .046], [-.052, .046], [-.052, .078], [-.06, .078]], .014, 'steel');
+    for (const s of [-1, 1]) K.box(.0025, .02, .014, 'steel', s * .0085, .062, -.056); K.ring(.0026, .0013, 'bore', 0, .072, -.051, { rs: 4, seg: 12 });
+    K.box(.0008, .016, .05, 'bore', .0162, .014, .06);
+    const hand = K.part('handle', -.018, .016, .16);
+    K.inside(hand, () => { K.box(.02, .008, .012, 'steel', -.027, .016, .16); K.box(.006, .006, .016, 'steel', -.037, .016, .155); });
+    K.side([[.2, .03], [.44, .03], [.44, -.008], [.43, -.02], [.21, -.026], [.2, -.03]], .048, 'walnut', 0, 0, 0, { b: .007, seg: 2 });
+    K.lathe([[.2, .01], [.58, .0095]], 'dark', 0, .008);
+    K.box(.026, .04, .04, 'steel', 0, .018, .52); for (const s of [-1, 1]) K.box(.0025, .034, .012, 'steel', s * .008, .056, .525);
+    K.box(.0026, .022, .003, 'steel', 0, .061, .525);
+    K.tube(.0082, .54, .575, 'steel', 0, .03); K.box(.01, .012, .006, 'steel', 0, .03, .578);                             // gas regulator
+    K.muzzle([[.578, .0095], [.58, .0112], [.676, .0112], [.68, .0104]], .0062, .04, 'steel', 0, .008);
+    for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3 + .3; K.box(.0014, .0028, .072, 'bore', Math.cos(a) * .0113, .008 + Math.sin(a) * .0113, .63, { rz: a }); }
+    K.side([[-.07, .03], [-.36, .026], [-.37, .024], [-.375, -.1], [-.36, -.105], [-.2, -.065], [-.08, -.03], [-.07, -.018]], .036, 'walnut', 0, 0, 0, { b: .008, seg: 2 });
+    K.side([[-.372, .026], [-.38, .026], [-.383, -.106], [-.374, -.104]], .038, 'steel', 0, 0, 0, { b: .002 });
+    K.grip([[.012, -.03], [.006, -.062], [-.004, -.12], [-.012, -.152], [-.03, -.159], [-.05, -.15], [-.046, -.1], [-.032, -.03]], 'walnut', .032);
+    K.guard(-.004, .062, -.03, .026, 'steel', .006); K.trigger(.028, -.03);
+    K.box(.003, .008, .02, 'steel', -.0175, -.018, -.015);
+    const mg = K.part('mag', 0, -.04, .106);
+    K.boxMag(mg, .106, -.04, { len: .125, w: .04, t: .026, m: 'steel', lean: .006, ribs: [-.02, 0, .02] });
+    K.accent(-.06, .18, .014, .0162);
+    return K.done({ muzzle: [0, .008, .682], eye: -.16, sightY: .072, left: [-.005, -.054, .33] });
+  },
+  mtar(K) {   // compact 5.56 mm bullpup: magazine behind the grip, full-length knuckle guard, tube red dot on a rail
+    K.grip([[-.405, .04], [-.2, .048], [-.12, .05], [-.05, .055], [.22, .055], [.245, .045], [.25, .0], [.24, -.03], [.1, -.034], [-.33, -.04], [-.36, -.09], [-.39, -.092], [-.405, -.085]], 'poly', .052);
+    K.side([[-.405, .04], [-.417, .04], [-.417, -.085], [-.405, -.085]], .05, 'rubber', 0, 0, 0, { b: .004, seg: 2 });
+    K.box(.054, .003, .2, 'dark', 0, .0, -.22);                                                                        // the seam of the shell
+    const top = K.rail(-.055, .218, 'alu', { y: .055 });
+    K.redDot(-.01, .094, top);
+    K.lathe([[.245, .0088], [.36, .0084]], 'dark', 0, .012);
+    K.muzzle([[.358, .0084], [.36, .0108], [.4, .0108], [.405, .0098]], .0058, .026, 'dark', 0, .012);
+    for (const a of [.6, 1.6, 2.6, 3.6, 4.6]) K.box(.0013, .003, .026, 'bore', Math.cos(a) * .011, .012 + Math.sin(a) * .011, .385, { rz: a });
+    K.grip([[.012, -.034], [.008, -.06], [.0, -.12], [-.006, -.155], [-.026, -.161], [-.048, -.154], [-.046, -.1], [-.034, -.034]], 'poly', .032);
+    K.side([[.13, -.034], [.13, -.044], [.1, -.068], [.04, -.15], [.0, -.162], [.0, -.148], [.03, -.139], [.082, -.066], [.1, -.046], [.11, -.034]], .022, 'poly', 0, 0, 0, { b: .004, seg: 2 });   // knuckle guard
+    K.trigger(.03, -.034, 'dark');
+    const hand = K.part('handle', -.028, .03, .16); K.inside(hand, () => K.box(.016, .01, .014, 'poly', -.034, .03, .16));
+    K.box(.0008, .022, .05, 'bore', .0262, .004, -.18);
+    K.pin(.005, .004, 'steel', -.027, -.018, -.02, 'x', 14);
+    const mg = K.part('mag', 0, -.036, -.148);
+    K.curvedMag(mg, -.148, -.036, { R: .9, len: .18, w: .031, grow: .003, t: .0225, m: 'alu', rib: .003, ribOff: .014 });
+    K.accent(-.36, .2, .02, .0262);
+    return K.done({ muzzle: [0, .012, .406], eye: -.13, sightY: .094, left: [-.005, -.06, .17] });
+  },
+  rpd(K) {   // belt-fed 7.62 mm light machine gun: wood stock and forend, drum under the receiver, long barrel, bipod
+    K.side([[-.08, -.03], [.18, -.03], [.18, .03], [-.08, .03]], .04, 'steel', 0, 0, 0, { b: .003, seg: 2 });
+    K.side([[-.02, .03], [.16, .03], [.16, .04], [.0, .046], [-.02, .042]], .042, 'steel', 0, 0, 0, { b: .002 });         // feed cover
+    K.side([[.13, .045], [.175, .045], [.17, .054], [.14, .052]], .022, 'steel'); for (const s of [-1, 1]) K.box(.005, .008, .005, 'steel', s * .0055, .058, .14);
+    K.box(.03, .012, .05, 'steel', -.032, .02, .1);                                                                     // feed tray
+    for (let i = 0; i < 5; i++) { const x = -.03 - i * .0035, y = .018 - i * .011; K.cartridge(x, y, .12, .0056, .04); K.box(.012, .003, .006, 'dark', x, y - .006, .1); }   // the belt
+    K.side([[.2, .0], [.38, .0], [.38, -.028], [.37, -.034], [.2, -.036]], .04, 'walnut', 0, 0, 0, { b: .008, seg: 2 });
+    K.tube(.008, .38, .5, 'steel', 0, -.015); K.box(.02, .03, .02, 'steel', 0, -.002, .51);
+    K.lathe([[.18, .0115], [.72, .0098]], 'dark', 0, .012); K.muzzle([[.718, .0098], [.734, .0098], [.736, .0088]], .0058, .02, 'dark', 0, .012);
+    K.box(.02, .024, .02, 'steel', 0, .026, .69); K.ring(.011, .0024, 'steel', 0, .05, .69, { seg: 22 }); K.box(.0024, .016, .003, 'steel', 0, .052, .691);
+    K.bipod(.6, -.004, .2);
+    K.side([[-.08, .028], [-.2, .026], [-.35, .024], [-.44, .022], [-.444, -.05], [-.447, -.112], [-.43, -.116], [-.34, -.1], [-.24, -.08], [-.15, -.058], [-.1, -.04], [-.08, -.03]], .038, 'walnut', 0, 0, 0, { b: .008, seg: 2 });
+    K.side([[-.442, .024], [-.45, .024], [-.452, -.114], [-.445, -.116]], .04, 'steel', 0, 0, 0, { b: .002 });
+    K.grip([[.012, -.03], [.006, -.06], [-.004, -.12], [-.012, -.152], [-.03, -.159], [-.05, -.15], [-.046, -.1], [-.032, -.03]], 'walnut', .032);
+    K.guard(.0, .064, -.03, .024, 'steel', .006); K.trigger(.028, -.03);
+    const hand = K.part('handle', .022, .0, .12); K.inside(hand, () => { K.box(.016, .012, .012, 'steel', .03, .0, .12); K.box(.006, .014, .006, 'steel', .039, .004, .12); });
+    const mg = K.part('mag', -.01, -.075, .1);
+    K.inside(mg, () => {
+      K.pin(.054, .046, 'steel', -.01, -.085, .1, 'x', 28);
+      for (const x of [-.033, .013]) K.ring(.054, .0025, 'steel', x, -.085, .1, { ry: Math.PI / 2, seg: 28 });
+      K.box(.012, .02, .01, 'steel', -.01, -.04, .155); K.pin(.006, .05, 'dark', -.01, -.085, .1, 'x', 12);
+    });
+    K.accent(-.07, .17, .0, .0202);
+    return K.done({ muzzle: [0, .012, .736], eye: -.15, sightY: .058, left: [-.005, -.062, .3] });
+  },
+  lsat(K) {   // modern belt-fed LMG: rails all round, holographic sight, ammo box, collapsible stock, bipod
+    K.side([[-.08, -.03], [.2, -.03], [.2, .045], [-.08, .045]], .044, 'alu', 0, 0, 0, { b: .004, seg: 2 });
+    K.side([[-.04, .045], [.18, .045], [.18, .052], [-.04, .052]], .04, 'alu', 0, 0, 0, { b: .0015 });                 // feed cover
+    K.pin(.004, .05, 'dark', 0, .04, -.03, 'x');
+    const hg = [[-.024, -.024], [.024, -.024], [.024, .052], [-.024, .052]];
+    K.sect(hg, .2, .5, 'alu', 0, 0, { b: .003 });
+    for (let i = 0; i < 6; i++) for (const s of [-1, 1]) K.box(.0008, .016, .02, 'bore', s * .0242, .012, .25 + i * .04);   // cooling slots
+    const top = K.rail(-.075, .498, 'alu', { y: .052 });
+    for (const rz of [Math.PI / 2, -Math.PI / 2, Math.PI]) K.rail(.22, .48, 'alu', { cx: 0, cy: .012, y: .048, rz });
+    const sl = K.holo(-.02, top);
+    K.lathe([[.5, .0115], [.64, .0108]], 'dark', 0, .012);
+    K.muzzle([[.638, .0108], [.64, .0125], [.7, .0125], [.702, .0115]], .0068, .03, 'dark', 0, .012);
+    for (let k = 0; k < 3; k++) { const a = Math.PI / 2 + k * 2.094; K.box(.002, .0035, .05, 'bore', Math.cos(a) * .0126, .012 + Math.sin(a) * .0126, .675, { rz: a }); }
+    K.bipod(.47, -.032, .2, .013);
+    K.tube(.0145, -.3, -.08, 'alu', 0, .012); K.lathe([[-.09, .018], [-.082, .018]], 'steel', 0, .012);
+    K.side([[-.16, .04], [-.3, .04], [-.31, .035], [-.312, -.085], [-.298, -.09], [-.27, -.05], [-.2, -.012], [-.16, -.006]], .04, 'poly', 0, 0, 0, { b: .005, seg: 2 });
+    K.side([[-.31, .038], [-.322, .038], [-.324, -.086], [-.312, -.088]], .042, 'rubber');
+    K.arGrip(); K.guard(.0, .076, -.03, .024, 'alu'); K.trigger(.03, -.03);
+    const hand = K.part('handle', .022, .02, .16); K.inside(hand, () => K.box(.012, .01, .016, 'steel', .028, .02, .16));
+    const mg = K.part('mag', -.03, -.04, .085);
+    K.inside(mg, () => {
+      K.box(.052, .1, .11, 'odg', -.03, -.085, .085, { b: .006 }); K.box(.054, .004, .112, 'dark', -.03, -.04, .085);
+      K.box(.01, .016, .02, 'dark', -.03, -.06, .145);
+      for (let i = 0; i < 4; i++) K.cartridge(-.028 + i * .003, -.034 + i * .01, .105, .0045, .032);
+    });
+    K.accent(-.07, .19, .008, .0222);
+    return K.done({ muzzle: [0, .012, .702], eye: -.15, sightY: sl, left: [-.005, -.056, .34] });
+  },
+  barrett(K) {   // .50 calibre anti-materiel rifle: long stamped upper, fluted heavy barrel, twin-chamber brake, big scope
+    K.side([[-.12, -.002], [.56, -.002], [.56, .052], [.2, .052], [-.1, .052], [-.12, .044]], .064, 'steel', 0, 0, 0, { b: .004, seg: 2 });
+    for (let i = 0; i < 7; i++) for (const y of [.012, .036]) for (const s of [-1, 1]) K.disc(.0068, 'bore', s * .0322, y, .27 + i * .04, s > 0 ? 'r' : 'l');
+    K.side([[-.12, -.002], [.16, -.002], [.16, -.045], [.12, -.05], [.02, -.05], [.0, -.03], [-.045, -.03], [-.12, -.04]], .06, 'steel', 0, 0, 0, { b: .004, seg: 2 });
+    K.side([[-.12, .044], [-.4, .044], [-.41, .04], [-.41, -.09], [-.39, -.095], [-.25, -.07], [-.12, -.04]], .05, 'steel', 0, 0, 0,
+      { b: .004, seg: 2, holes: [[[-.2, .004], [-.33, .004], [-.33, -.05], [-.22, -.044]]] });
+    K.box(.056, .012, .16, 'poly', 0, .049, -.3, { b: .004 });
+    K.side([[-.41, .05], [-.436, .05], [-.436, -.094], [-.41, -.094]], .054, 'rubber', 0, 0, 0, { b: .004, seg: 2 });
+    K.rod([0, -.07, -.3], [0, -.086, -.2], .005, 'steel');
+    K.sect(flutedPts(.0168, 8, .003, .004), .56, .88, 'dark', 0, .016, { b: .001 });
+    K.box(.046, .036, .12, 'steel', 0, .016, .94, { b: .004 });                                                          // the brake
+    for (const f of [.914, .962]) for (const s of [-1, 1]) K.box(.0008, .027, .034, 'bore', s * .0232, .016, f);
+    K.disc(.0072, 'bore', 0, .016, 1.0005);
+    const top = K.rail(-.11, .25, 'alu', { y: .052 });
+    K.scope(-.13, .27, .092, { obj: .03, rings: [-.03, .13], base: top });
+    K.side([[.27, .052], [.4, .052], [.38, .085], [.29, .085]], .014, 'steel', 0, 0, 0, { b: .002, holes: [[[.29, .058], [.38, .058], [.37, .078], [.3, .078]]] });   // carry handle
+    K.bipod(.53, -.012, -.25, .02);
+    K.arGrip(); K.guard(.0, .085, -.03, .028, 'steel', .007); K.trigger(.032, -.03);
+    const hand = K.part('handle', .034, .03, .02); K.inside(hand, () => K.box(.014, .014, .022, 'steel', .04, .03, .02));
+    const mg = K.part('mag', 0, -.05, .07);
+    K.boxMag(mg, .07, -.05, { len: .12, w: .045, t: .052, m: 'steel', ribs: [-.025, .025] });
+    K.accent(-.1, .54, .03, .0322);
+    return K.done({ muzzle: [0, .016, 1.0], eye: -.2, sightY: .092, left: [-.005, -.03, .26] });
+  },
+  dsr(K) {   // .50 bolt-action bullpup: aluminium chassis, vented forend, skeleton stock, scope, big brake
+    K.side([[-.3, -.025], [.02, -.025], [.02, .05], [-.3, .05]], .05, 'alu', 0, 0, 0, { b: .004, seg: 2 });
+    K.sect([[-.026, -.02], [.026, -.02], [.026, .05], [-.026, .05]], .02, .38, 'alu', 0, 0, { b: .004, seg: 2 });
+    for (let i = 0; i < 8; i++) for (const s of [-1, 1]) K.box(.0008, .012, .022, 'bore', s * .0262, .018, .05 + i * .04);
+    const top = K.rail(-.3, .36, 'alu', { y: .05 });
+    K.scope(-.2, .22, .094, { obj: .029, rings: [-.1, .1], base: top });
+    const bolt = K.part('bolt', .026, .03, -.2);
+    K.inside(bolt, () => { K.rod([.026, .03, -.2], [.056, .027, -.206], .0045, 'steel'); K.ball(.011, 'poly', .06, .027, -.207); });
+    K.side([[-.3, .05], [-.54, .05], [-.55, .04], [-.55, -.1], [-.53, -.105], [-.47, -.1], [-.3, -.03]], .04, 'alu', 0, 0, 0,
+      { b: .004, seg: 2, holes: [[[-.33, .035], [-.51, .035], [-.51, -.075], [-.46, -.078], [-.33, -.02]]] });
+    K.box(.044, .02, .14, 'poly', 0, .064, -.42, { b: .005 });
+    K.side([[-.55, .044], [-.566, .044], [-.566, -.1], [-.55, -.1]], .046, 'rubber', 0, 0, 0, { b: .004, seg: 2 });
+    K.rod([0, -.08, -.48], [0, -.095, -.38], .005, 'steel');
+    K.sect(flutedPts(.0155, 8, .0028, .0036), .38, .78, 'dark', 0, .02, { b: .001 });
+    K.muzzle([[.778, .0155], [.78, .022], [.872, .022], [.878, .02]], .007, .02, 'steel', 0, .02);
+    for (let i = 0; i < 5; i++) for (const s of [-1, 1]) K.box(.0008, .014, .01, 'bore', s * .0222, .02, .795 + i * .016);
+    K.bipod(.34, -.024, -.3, .016);
+    K.arGrip(); K.guard(.0, .075, -.025, .028, 'alu'); K.trigger(.03, -.025);
+    const mg = K.part('mag', 0, -.025, -.12);
+    K.boxMag(mg, -.12, -.025, { len: .09, w: .035, t: .042, m: 'alu', ribs: [] });
+    K.accent(-.28, .36, .02, .0262);
+    return K.done({ muzzle: [0, .02, .88], eye: -.28, sightY: .094, left: [-.005, -.046, .2], boltAction: true });
+  },
+  dbl(K) {   // side-by-side coach gun: case-hardened action, twin blued barrels that break open, walnut stock and splinter forend
+    K.side([[-.03, -.012], [-.01, .028], [.13, .028], [.13, -.03], [.03, -.036], [-.03, -.03]], .044, 'case', 0, 0, 0, { b: .005, seg: 2 });
+    for (const s of [-1, 1]) K.ball(.012, 'case', s * .0108, .012, .126, 1, 1, .45);                                     // fences
+    K.box(.008, .006, .03, 'case', .006, .031, .0, { ry: -.3 });                                                        // top lever
+    for (const s of [-1, 1]) K.side([[-.004, .02], [-.012, .04], [-.02, .046], [-.022, .04], [-.016, .032], [-.01, .016]], .006, 'case', s * .0125);   // hammers
+    K.guard(-.008, .078, -.03, .026, 'blued', .005); K.trigger(.036, -.03, 'blued'); K.trigger(.056, -.03, 'blued');
+    K.side(SPORT_STOCK, .044, 'walnut', 0, 0, 0, { b: .008, seg: 2 });
+    for (const s of [-1, 1]) K.side([[-.078, -.066], [-.036, -.05], [-.026, -.1], [-.064, -.112]], .002, 'checker', s * .0212, 0, 0, { b: .0006 });
+    K.side([[-.326, -.008], [-.34, -.008], [-.352, -.13], [-.338, -.132]], .046, 'rubber', 0, 0, 0, { b: .004, seg: 2 });
+    const brl = K.part('barrels', 0, -.028, .126);
+    K.inside(brl, () => {
+      for (const s of [-1, 1]) K.muzzle([[.13, .0112], [.64, .0104], [.642, .0096]], .0088, .03, 'blued', s * .0108, .012);
+      K.box(.008, .005, .5, 'blued', 0, .0215, .385); K.box(.008, .008, .46, 'blued', 0, .003, .37);                   // ribs
+      K.ball(.0022, 'bright', 0, .0262, .632);
+      K.box(.03, .018, .05, 'blued', 0, -.012, .155);
+      K.side([[.13, -.004], [.34, -.004], [.35, -.012], [.33, -.024], [.15, -.028], [.13, -.024]], .046, 'walnut', 0, 0, 0, { b: .006, seg: 2 });
+      K.box(.044, .012, .04, 'case', 0, -.02, .152);
+    });
+    K.pin(.007, .046, 'blued', 0, -.028, .126, 'x');
+    K.accent(-.02, .12, .0, .0222);
+    return K.done({ muzzle: [0, .012, .644], eye: -.2, clip: .158, sightY: .044, left: [-.005, -.052, .25] });
+  },
+  r870(K) {   // pump shotgun: blued receiver, vent rib barrel, grooved walnut pump, tube magazine, shells on a side saddle
+    K.side([[-.03, -.03], [-.03, .016], [-.018, .034], [.17, .034], [.175, .03], [.175, -.034], [.06, -.036], [-.03, -.032]], .034, 'blued', 0, 0, 0, { b: .005, seg: 2 });
+    K.box(.0008, .018, .055, 'bore', .0172, .012, .1); K.box(.018, .0008, .06, 'bore', 0, -.0365, .11);
+    K.guard(-.005, .07, -.032, .024, 'alu', .006); K.trigger(.03, -.032, 'alu');
+    K.pin(.0042, .04, 'steel', 0, -.037, -.002, 'x'); K.box(.002, .008, .014, 'steel', -.0172, -.03, .072);
+    for (const f of [.02, .12]) K.pin(.0026, .036, 'steel', 0, -.022, f, 'x');
+    K.side(SPORT_STOCK, .044, 'walnut', 0, 0, 0, { b: .008, seg: 2 });
+    K.side([[-.326, -.008], [-.34, -.008], [-.352, -.13], [-.338, -.132]], .046, 'rubber', 0, 0, 0, { b: .004, seg: 2 });
+    K.lathe([[.172, .0135], [.2, .0135], [.205, .0112]], 'blued', 0, .014);
+    K.muzzle([[.2, .0112], [.66, .0106], [.662, .0098]], .0092, .03, 'blued', 0, .014);
+    K.box(.007, .002, .46, 'blued', 0, .0295, .43); for (let i = 0; i < 15; i++) K.box(.004, .004, .004, 'blued', 0, .0265, .21 + i * .03);
+    K.ball(.0022, 'bright', 0, .0325, .652);
+    K.lathe([[.175, .0125], [.58, .0125]], 'blued', 0, -.018); K.lathe([[.578, .0136], [.6, .0136], [.602, .009]], 'blued', 0, -.018, { seg: 24 });
+    K.box(.02, .036, .012, 'blued', 0, -.002, .565);
+    const pump = K.part('pump', 0, -.016, .37);
+    K.inside(pump, () => {
+      const pro = [[.29, .018], [.296, .0238]]; for (let i = 0; i < 13; i++) { const f = .302 + i * .011; pro.push([f, .0238], [f + .002, .0222], [f + .004, .0222], [f + .006, .0238]); }
+      pro.push([.446, .0238], [.452, .019]);
+      K.lathe(pro, 'walnut', 0, -.016, { seg: 22 });
+      for (const s of [-1, 1]) K.box(.002, .006, .11, 'steel', s * .0135, -.006, .235);
+    });
+    K.box(.004, .05, .1, 'poly', -.0195, -.004, .1);
+    for (let i = 0; i < 4; i++) { const f = .064 + i * .024; K.pin(.0095, .046, 'hull', -.0295, -.004, f, 'y', 12); K.pin(.0098, .012, 'brass', -.0295, -.033, f, 'y', 12); }
+    K.accent(-.02, .165, .01, .0172);
+    return K.done({ muzzle: [0, .014, .662], eye: -.2, clip: .158, sightY: .048, left: [-.005, -.056, .37], pump: true });
+  },
+  m1216(K) {   // semi-auto shotgun: four-tube rotating magazine under the barrel, rail on top, collapsible stock
+    K.side([[-.075, -.002], [.12, -.002], [.12, -.03], [-.045, -.03], [-.075, -.02]], .034, 'alu', 0, 0, 0, { b: .003, seg: 2 });
+    K.side([[-.075, -.002], [.2, -.002], [.2, .036], [-.075, .036]], .034, 'alu', 0, 0, 0, { b: .003, seg: 2 });
+    const top = K.rail(-.07, .5, 'alu', { y: .036 });
+    K.sect([[-.018, .02], [.018, .02], [.018, .036], [-.018, .036]], .2, .5, 'alu', 0, 0, { b: .002 });
+    for (const s of [-1, 1]) K.box(.004, .05, .3, 'alu', s * .03, -.016, .35, { b: .0015 });
+    for (let i = 0; i < 5; i++) for (const s of [-1, 1]) K.box(.0008, .026, .04, 'bore', s * .0321, -.018, .23 + i * .055);
+    K.lathe([[.19, .032], [.2, .034], [.2, .03]], 'alu', 0, -.024, { seg: 28 }); K.lathe([[.5, .03], [.5, .034], [.515, .034], [.52, .029]], 'alu', 0, -.024, { seg: 28 });
+    for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + Math.PI / 4; K.tube(.0118, .2, .5, 'dark', Math.cos(a) * .0158, -.024 + Math.sin(a) * .0158, { seg: 14 }); }
+    K.muzzle([[.2, .0108], [.56, .0106], [.562, .0142], [.6, .0142], [.602, .013]], .0092, .03, 'dark', 0, .014);
+    for (let i = 0; i < 4; i++) for (const s of [-1, 1]) K.box(.0008, .004, .006, 'bore', s * .0143, .014, .57 + i * .008);
+    K.side([[-.065, top], [-.04, top], [-.044, top + .016], [-.06, top + .016]], .018, 'alu'); K.ring(.0042, .0015, 'steel', 0, top + .022, -.052, { seg: 14 });
+    K.side([[.47, top], [.492, top], [.489, top + .016], [.474, top + .016]], .018, 'alu'); K.box(.0025, .008, .003, 'steel', 0, top + .018, .482);
+    K.tube(.0145, -.3, -.075, 'alu', 0, .012); K.lathe([[-.085, .018], [-.077, .018]], 'steel', 0, .012);
+    K.side([[-.16, .04], [-.3, .04], [-.31, .035], [-.312, -.085], [-.298, -.09], [-.27, -.05], [-.2, -.012], [-.16, -.006]], .04, 'poly', 0, 0, 0, { b: .005, seg: 2 });
+    K.side([[-.31, .038], [-.322, .038], [-.324, -.086], [-.312, -.088]], .042, 'rubber');
+    K.arGrip(); K.guard(.0, .076, -.03, .024, 'alu'); K.trigger(.03, -.03);
+    K.box(.0008, .014, .05, 'bore', .0172, .016, .06);
+    const hand = K.part('handle', 0, .028, -.075);
+    K.inside(hand, () => { K.box(.01, .008, .03, 'alu', 0, .028, -.066); K.box(.036, .007, .009, 'alu', 0, .028, -.08); });
+    K.accent(-.07, .19, .012, .0172);
+    return K.done({ muzzle: [0, .014, .602], eye: -.16, sightY: top + .022, left: [-.005, -.072, .35] });
+  },
+};
 // Gale Cannon: a scrap-built turbine with an open fan housing, twin grips and a heat gauge.
 function buildGale() {
   const g = new THREE.Group(), steel = M.gunMetal;
@@ -2172,6 +2889,7 @@ function buildGale() {
   return g;
 }
 function buildGun(def, up) {
+  if (GUN_MODELS[def.id]) return GUN_MODELS[def.id](gunKit(def, up), def);
   if (def.kind === 'gale') return buildGale();
   const g = new THREE.Group();
   const body = def.kind === 'nail' ? pbr({ color: up ? 0x6a2a8a : def.color, roughness: .5, metalness: .08 })
@@ -2360,6 +3078,15 @@ function buildGun(def, up) {
   gunUV(g);
   return g;
 }
+const GUN_SHOW = {};
+function gunDisplay(id) {   // a look-only copy (wall buys, the box), centred on its own middle: built once, then cloned
+  if (!GUN_SHOW[id]) {
+    const g = buildGun(W[id], false); g.traverse(o => { o.userData = {}; });
+    const c = new THREE.Box3().setFromObject(g).getCenter(new V3()); g.position.sub(c);
+    GUN_SHOW[id] = new THREE.Group().add(g);
+  }
+  return GUN_SHOW[id].clone();
+}
 function reloadStyle(def) {
   if (def.twin) return 'break';
   return { shotgun: 'shells', cannon: 'revolver', ray: 'cell', pistol: 'pistol', gale: null }[def.kind] ?? 'mag';
@@ -2372,7 +3099,7 @@ function limbBetween(a, b, r0, r1, m) {
   mesh.quaternion.setFromUnitVectors(new V3(0, 1, 0), b.clone().sub(a).normalize());
   return mesh;
 }
-function buildArms(def) {
+function buildArms(def, gun) {
   const g = new THREE.Group(), L = def.len;
   const oneHand = def.kind === 'pistol' || def.kind === 'cannon' || def.kind === 'ray';
   const rh = new V3(.012, -.105, -.035);
@@ -2393,7 +3120,7 @@ function buildArms(def) {
     return h;
   };
   glovedHand(rh.clone().add(new V3(-.01, .005, .005)), .3, 0, .026);
-  const lh = oneHand ? new V3(-.035, -.125, -.03) : new V3(-.005, -.06, -L * .68);
+  const lh = oneHand ? new V3(-.035, -.125, -.03) : gun && gun.userData.left ? gun.userData.left.clone() : new V3(-.005, -.06, -L * .68);
   const lElbow = oneHand ? new V3(-.24, -.44, .32) : new V3(-.3, -.38, .1);
   const foreOff = new V3(-.03, -.04, .06), fore = limbBetween(lElbow, lh.clone().add(foreOff), .06, .046, M.sleeve); g.add(fore);
   const left = glovedHand(lh, oneHand ? .5 : -1.35, oneHand ? .5 : .15, oneHand ? .028 : .032);
@@ -2550,6 +3277,32 @@ function reloadAnim(t) {
   }
   return r;
 }
+// Between shots the action works: a slide or bolt carrier runs back and home (a pistol's stays back on an
+// empty magazine), a pump is racked by the support hand, and a bolt gun's bolt is lifted, drawn and closed.
+const _pumpHand = new V3();
+function cycleAction(sud, w, dt) {
+  const rt = W_STATE.reloading > 0 ? clamp(1 - W_STATE.reloading / vm.reloadDur, 0, 1) : -1;
+  vm.cyc = Math.max(0, (vm.cyc || 0) - dt / .075);
+  const s = vm.cyc > 0 ? Math.sin(Math.PI * (1 - vm.cyc)) : 0;
+  for (const c of sud.cyc || []) {
+    if (rt >= 0 && c.part) continue;   // the reload is working it
+    const locked = c.lock && w.mag === 0 && !(rt > .8);
+    c.o.position.z = c.o.userData.rest.z + c.dz * (locked ? 1 : s);
+  }
+  if (rt >= 0 || !sud.parts) return;
+  const pump = sud.parts.pump;
+  if (pump && sud.pumpCycle) {
+    const u = (G.time - (vm.pumpAt ?? -9)) / .32, k = u > 0 && u < 1 ? Math.sin(Math.PI * u) * .085 : 0;
+    pump.position.z = pump.userData.rest.z + k;
+    if (sud.arm) setLeftHand(sud.arm, _pumpHand.copy(sud.arm.rest).setZ(sud.arm.rest.z + k));
+  }
+  const bolt = sud.parts.bolt;
+  if (bolt && sud.boltAction) {
+    const u = (G.time - (vm.boltAt ?? -9)) / .6, on = u > 0 && u < 1;
+    bolt.rotation.z = on ? kf(u, [[0, 0], [.18, 1.1], [.82, 1.1], [1, 0]]) : 0;
+    bolt.position.z = bolt.userData.rest.z + (on ? kf(u, [[.2, 0], [.45, .08], [.6, .08], [.8, 0]]) : 0);
+  }
+}
 function restReload() {   // a reload that finished or was cut short: everything back where it belongs
   const gun = vm.gun; if (!gun || !gun.userData.parts) return;
   for (const p of Object.values(gun.userData.parts)) { p.position.copy(p.userData.rest); p.rotation.set(0, 0, 0); p.visible = true; if (p.userData.glow) p.userData.glow.scale.setScalar(1); }
@@ -2614,7 +3367,7 @@ function refreshViewModel() {
   if (vm.gun) vm.holder.remove(vm.gun);
   const w = P.weapons[P.cur];
   vm.gun = buildGun(w.def, w.up);
-  const arms = buildArms(w.def); vm.gun.add(arms); vm.gun.userData.arm = arms.userData.arm; vm.rlDirty = false;
+  const arms = buildArms(w.def, vm.gun); vm.gun.add(arms); vm.gun.userData.arm = arms.userData.arm; vm.rlDirty = false;
   vm.gun.add(flashSprite); flashSprite.position.copy(vm.gun.userData.muzzle);
   vm.holder.add(vm.gun);
   updateHud();
@@ -4669,9 +5422,9 @@ function chalk(id, x, y, z, rotY) {
   const tex = textTex([d.name, `${d.cost}`], { w: 512, h: 256, color: '#f2f0e8', size: 46, chalk: true });
   const m = new THREE.Mesh(new THREE.PlaneGeometry(1.7, .85), pbr({ map: tex, transparent: true, depthWrite: false }));
   m.position.set(x, y, z); m.rotation.y = rotY; scene.add(m);
-  const gun = buildGun(d, false); gun.scale.setScalar(1.5);
+  const gun = gunDisplay(id); gun.scale.setScalar(1.5);
   gun.position.set(x, y + .58, z); gun.rotation.y = rotY + Math.PI / 2;
-  gun.translateZ(d.len * .75); gun.userData.staticGroup = true; scene.add(gun);
+  gun.traverse(o => { if (!o.isMesh) o.userData.staticGroup = true; }); scene.add(gun);   // every level opts in, so the parts batch with the wall
   interactables.push({
     pos: new V3(x, 0, z), r: 1.9,
     prompt() {
@@ -4881,8 +5634,8 @@ function boxPool() {
 }
 function setBoxDisplay(id) {
   if (mbox.display) mbox.group.remove(mbox.display);
-  mbox.display = buildGun(W[id], false); mbox.display.scale.setScalar(1.6);
-  mbox.display.rotation.y = Math.PI / 2; mbox.display.position.set(W[id].len * .8, .9, 0);
+  mbox.display = gunDisplay(id); mbox.display.scale.setScalar(1.6);
+  mbox.display.rotation.y = Math.PI / 2; mbox.display.position.set(0, .9, 0);
   mbox.group.add(mbox.display);
 }
 function closeBox() { mbox.state = 'idle'; if (mbox.display) mbox.group.remove(mbox.display); mbox.display = null; }
@@ -5600,7 +6353,8 @@ function fire() {
   let rate = 60 / d.rpm; if (P.perks.has('dbl')) rate *= .75;
   W_STATE.fireCd = rate;
   SFX.shot(d.kind); Net.lastShot = performance.now();
-  if (d.kind === 'shotgun' && !d.auto && !d.twin) setTimeout(() => SFX.pump(), 380);   // rack the pump
+  if (d.kind === 'shotgun' && !d.auto && !d.twin) { setTimeout(() => SFX.pump(), 380); vm.pumpAt = G.time + .3; }   // rack the pump
+  vm.cyc = 1; if (vm.gun && vm.gun.userData.boltAction) vm.boltAt = G.time + .25;
   vm.kick = Math.min(1, vm.kick + (d.kind === 'sniper' || d.kind === 'cannon' || d.kind === 'shotgun' ? 1 : .45));
   if (Pad.active) { const heavy = d.kind === 'sniper' || d.kind === 'cannon' || d.kind === 'shotgun'; Pad.rumble(heavy ? .55 : .08, heavy ? .8 : .3, heavy ? 140 : 55); }
   const steady = P.perks.has('steady') ? .5 : 1;
@@ -6045,8 +6799,10 @@ function updateWeapon(dt) {
   // view model pose
   const adsTarget = input.rmb && W_STATE.reloading <= 0 && !P.sprinting ? 1 : 0;
   vm.ads += (adsTarget - vm.ads) * Math.min(1, dt * 12);
+  // aiming, the stock lies under the cheek: leave out what is closer to the eye than the rear sight
+  const near = .01 + (((sud && sud.clip) || .08) - .01) * vm.ads; if (Math.abs(gunCam.near - near) > 1e-4) { gunCam.near = near; gunCam.updateProjectionMatrix(); }
   vm.kick = Math.max(0, vm.kick - dt * 6);
-  const hip = new V3(.2, -.2, -.42), ads = new V3(0, -.105, -.3);
+  const hip = new V3(.2, -.2, -.42), ads = new V3(0, -((sud && sud.sightY) || .105), (sud && sud.eye) || -.3);   // the eye sits behind the gun's own sights
   const p = hip.lerp(ads, vm.ads);
   // weapon sway: the gun lags behind where you look, breathes when still, and dips when you land
   const swayK = 1 - vm.ads * .75;
@@ -6066,6 +6822,7 @@ function updateWeapon(dt) {
     if (r) { p.add(r.gp); rx += r.gr.x; ry += r.gr.y; rz += r.gr.z; }
     else { const k = Math.sin(t * Math.PI); p.y -= k * .12; rx -= k * .6; rz = k * .5; }
   } else if (vm.rlDirty) { restReload(); vm.rlDirty = false; }
+  if (sud) cycleAction(sud, w, dt);
   if (vm.swap > 0) { p.y -= vm.swap * .5; rx -= vm.swap; }
   if (P.sprinting) { p.x -= .05; p.y -= .04; ry = .7; rz = .25; }
   if (vm.knife > 0) { p.y -= .25; }

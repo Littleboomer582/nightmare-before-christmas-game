@@ -42,7 +42,7 @@ jobs:
       - name: Build the exe and the installer
         shell: bash
         env:
-          APP_VERSION: "2.13"   # keep in step with the Android and iOS apps
+          APP_VERSION: "2.14"   # keep in step with the Android and iOS apps
           PYTHON: python
         run: bash windows/build.sh "$APP_VERSION"
 
